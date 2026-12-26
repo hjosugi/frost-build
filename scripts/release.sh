@@ -8,6 +8,9 @@
 #
 #     gh workflow run release.yml -f version=X.Y.Z
 #
+# A prerelease version (for example 0.18.0-alpha.1) is allowed; its GitHub
+# release is marked as a prerelease.
+#
 # so cutting a release never depends on what a particular laptop can push.
 set -euo pipefail
 
@@ -56,8 +59,8 @@ if [ -z "$version" ]; then
   exit 2
 fi
 
-if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-  echo "release.sh: '$version' is not a X.Y.Z version" >&2
+if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+  echo "release.sh: '$version' is not a semver version (X.Y.Z or X.Y.Z-prerelease)" >&2
   exit 2
 fi
 

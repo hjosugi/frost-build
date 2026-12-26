@@ -51,8 +51,8 @@ version=$(
 case "$version" in
 '') die "$version_file names no version" ;;
 esac
-printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
-    die "$version_file names '$version', which is not an X.Y.Z version"
+printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' ||
+    die "$version_file names '$version', which is not a semver version (X.Y.Z or X.Y.Z-prerelease)"
 
 frost_home=${FROST_HOME:-$HOME/.frost}
 install_dir="$frost_home/versions/$version"

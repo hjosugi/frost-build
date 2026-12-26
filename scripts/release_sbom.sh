@@ -22,8 +22,8 @@ if [ "$#" -ne 2 ]; then
 fi
 dist="$1"
 version="${2#v}"
-if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-  echo "release_sbom.sh: '$version' is not an X.Y.Z version" >&2
+if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+  echo "release_sbom.sh: '$version' is not a semver version (X.Y.Z or X.Y.Z-prerelease)" >&2
   exit 2
 fi
 if ! cargo cyclonedx --version >/dev/null 2>&1; then

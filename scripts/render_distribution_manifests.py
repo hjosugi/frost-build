@@ -9,8 +9,11 @@ import re
 from pathlib import Path
 
 
-VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
-ARCHIVE = re.compile(r"^frostbuild-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)-(?P<triple>[^/]+)\.(?:tar\.gz|zip)$")
+PRERELEASE = r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+VERSION = re.compile(rf"^[0-9]+\.[0-9]+\.[0-9]+{PRERELEASE}$")
+ARCHIVE = re.compile(
+    rf"^frostbuild-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+{PRERELEASE})-(?P<triple>[^/]+)\.(?:tar\.gz|zip)$"
+)
 SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 BASE = "https://github.com/hjosugi/frost-build/releases/download"
 
