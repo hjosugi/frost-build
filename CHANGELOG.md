@@ -5,6 +5,17 @@ All notable changes follow Keep a Changelog and Semantic Versioning. Before
 
 ## [Unreleased]
 
+### Added
+
+- Run eligible file-based commands and genrules on a REAPI server with
+  `--remote-execute`. The flag requires a gRPC cache and explicit uploads.
+- Reuse a JDK compiler across isolated `javac` invocations with
+  `--hermetic --javac-worker`.
+- Resolve explicitly named archive prerequisites with `fetch.NAME.requires`
+  and expand nested same-package filegroups during `import-bazel`.
+- Check command compatibility and a workspace upgrade against v0.17.3 in CI.
+  Benchmark native C builds of Zstandard against Bazel.
+
 ### Changed
 
 - Use the AWS-LC provider for HTTPS and gRPC remote cache connections.
@@ -12,7 +23,7 @@ All notable changes follow Keep a Changelog and Semantic Versioning. Before
   installation, Pages artifacts and release publication.
 - Update dependencies: anyhow 1.0.105, clap 4.6.10, ctrlc 3.5.4, ignore 0.4.35,
   libc 0.2.192, postcard 1.2.0, rustls 0.23.49, serde 1.0.230, serde_json
-  1.0.157, sha2 0.11.3, tar 0.4.47, thiserror 2.0.22, tokio 1.55.0, tonic
+  1.0.157, sha2 0.11.3, tar 0.4.47, thiserror 2.0.23, tokio 1.55.0, tonic
   0.14.11, tonic-prost 0.14.11, tonic-prost-build 0.14.11, windows-sys 0.101.0,
   zip 9.10.1, zstd 0.14.6.
 

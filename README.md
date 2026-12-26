@@ -519,6 +519,11 @@ before timing. On the recorded E14 run, Frost was 3.17x faster for no-op and
 not a universal speed claim; the report also records a high starting load
 average and that Bazel had no external CAS configured.
 
+The [Zstandard comparison](docs/05_benchmark_methodology.md#native-c-comparison-with-zstandard)
+builds a real C library and a compression probe with GCC. On one Linux
+runner, editing a source took 412 ms with Frost and 538 ms with Bazel 9.4.0.
+The shared header edit took 10.89 s and 12.73 s respectively.
+
 The [November comparison](docs/05_benchmark_methodology.md#november-2026-maintenance-comparison)
 measures Frost, Cargo, Ninja and GNU Make and records the raw samples.
 It also corrects the September wide and multi-package fixtures, which ran
