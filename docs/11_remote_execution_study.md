@@ -140,9 +140,38 @@ protos, with `protoc` from `protoc-bin-vendored` so no host install is assumed.
 | failure injection → local fallback | dropped stream, corrupt blob and short batch are typed errors; the backend counts them and the build runs locally |
 | default off | no `--remote-cache`, no connection; `grpc://` / `grpcs://` are opt-in |
 | `Execute` / `WaitExecution` client | `Execute` implemented and tested; `WaitExecution` declared |
-| verified trace to SHA-256 Merkle tree | the adapter maps a trace key to a deterministic synthetic `Action` digest for the Action Cache; a full build-action translation is the remaining executor work |
-| remote toolchain packaging and platform selection | not started |
-| `ActionResult` file/directory/symlink/mode/stdout translation | not started |
+| verified trace to SHA-256 Merkle tree | the cache uses a synthetic trace key. Execution builds the input tree and hashes the actual command and action |
+| remote toolchain packaging and platform selection | declared workspace executables are uploaded. System tools come from the worker image |
+| `ActionResult` file/directory/symlink/mode/stdout translation | files, executable bits, stdout and stderr supported. Trees and symlinks stay local |
 | Build without the Bytes | deliberately out (v1 materializes fully) |
 | dynamic execution | deliberately out (see docs/31) |
 
+
+## Running file actions on a trusted worker
+
+```sh
+frost build --remote-cache grpcs://worker.example/instance --remote-upload --remote-execute --verbose
+```
+
+The extra execution flag authorizes sending the command and declared input
+contents to this service. The service can supply executable outputs. Only use
+a trusted instance provisioned with the same host tools and platform. A
+digest verifies transfer integrity and cannot establish compiler identity.
+Local and shared-cache hits still precede execution.
+
+On Unix, a single command or genrule can run remotely when it uses plain
+workspace files and produces explicitly named files. Input bytes and
+executable bits must match their local fingerprints before upload. A
+workspace executable must itself be a declared input. The worker receives
+`LANG=C`, `LC_ALL=C` and `PATH=/usr/bin:/bin`. Actions with custom environment,
+stamps, response files, timeouts, depfiles, order-only inputs, preserved
+state, output directories or multiple steps stay local. Sandbox, hermetic,
+no-cache and determinism modes also keep execution local. The input set is
+limited to 256 MiB and each downloaded file to 256 MiB.
+
+The client uploads missing Merkle nodes, issues Execute, and checks all
+output names, file counts and digests before staging the files for publication.
+Failed or malformed responses fall back to local execution. Verbose output
+reports both execution and fallback. The BuildGrid job runs a real command
+twice with a nested input. The CLI tests exercise opt-in, executable mode,
+corrupt bytes and unexpected paths.

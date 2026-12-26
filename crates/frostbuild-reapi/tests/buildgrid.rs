@@ -82,3 +82,26 @@ fn cas_and_action_cache_round_trip_against_a_real_server() {
         .expect("the entry is present");
     assert_eq!(stored.exit_code, 7);
 }
+
+#[test]
+fn worker_reads_a_nested_input_and_returns_verified_bytes() {
+    let Some(client) = connect() else { return };
+    let input = b"frost-buildgrid\n".to_vec();
+    for _ in 0..2 {
+        let result = client
+            .run_action(frostbuild_reapi::action::Action {
+                arguments: vec![
+                    "/bin/sh".into(),
+                    "-c".into(),
+                    "cat src/message > result && echo ok".into(),
+                ],
+                inputs: [("src/message".into(), (input.clone(), false))].into(),
+                environment: [("PATH".into(), "/usr/bin:/bin".into())].into(),
+                outputs: ["result".into()].into(),
+                ..Default::default()
+            })
+            .expect("real worker execution");
+        assert_eq!(result.files["result"], (input.clone(), false));
+        assert_eq!(result.stdout, b"ok\n");
+    }
+}

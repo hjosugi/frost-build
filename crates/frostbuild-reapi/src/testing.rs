@@ -33,6 +33,8 @@ pub struct Faults {
     pub reject_write: bool,
     /// `Execute` ends the stream without a completed operation.
     pub disconnect_execute: bool,
+    /// Optional worker response for exercising the executor without launching a process.
+    pub execution_result: Option<repb::ActionResult>,
     /// `FindMissingBlobs` claims every blob is missing, even present ones.
     pub always_missing: bool,
     /// When set, every call must carry this exact `authorization` header.
@@ -133,6 +135,10 @@ impl TestServer {
 
     pub fn endpoint(&self) -> &str {
         &self.endpoint
+    }
+
+    pub fn execute_calls(&self) -> u64 {
+        self.inner.counters.execute_calls.load(Ordering::Relaxed)
     }
 
     pub fn cas_count(&self) -> usize {
@@ -465,6 +471,7 @@ impl repb::execution_server::Execution for State {
             .unwrap()
             .get(&digest_key(&action_digest))
             .cloned()
+            .or_else(|| self.inner.faults.execution_result.clone())
             .unwrap_or_default();
         let response = repb::ExecuteResponse {
             result: Some(result),

@@ -268,6 +268,9 @@ Options:
       --remote-upload
           Also publish what this build produces to --remote-cache
 
+      --remote-execute
+          Send declared inputs of eligible command and genrule actions to the trusted REAPI worker behind --remote-cache. Requires upload
+
       --remote-timeout <SECONDS>
           Seconds to wait for one remote cache request
 
@@ -2354,6 +2357,9 @@ Options:
 
       --remote-upload
           Also publish what this build produces to --remote-cache
+
+      --remote-execute
+          Send declared inputs of eligible command and genrule actions to the trusted REAPI worker behind --remote-cache. Requires upload
 
       --remote-timeout <SECONDS>
           Seconds to wait for one remote cache request
