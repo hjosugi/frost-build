@@ -450,6 +450,8 @@ struct RawStamp {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawFetch {
+    #[serde(default)]
+    requires: Vec<String>,
     url: String,
     sha256: String,
     strip_prefix: Option<String>,
@@ -501,6 +503,8 @@ pub struct Stamp {
 /// One immutable archive fetched explicitly into a workspace-owned directory.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FetchSpec {
+    #[serde(default)]
+    pub requires: Vec<String>,
     pub url: String,
     pub sha256: String,
     pub strip_prefix: Option<String>,
@@ -878,6 +882,11 @@ impl Manifest {
         }
     }
 
+    /// Stable postorder of pinned prerequisites, with shared archives visited once.
+    pub fn fetch_order(&self, names: &[String]) -> Result<Vec<String>> {
+        fetch_order(&self.fetches, names)
+    }
+
     /// Load declarations for the explicit `frost fetch` command.
     ///
     /// Unlike [`Self::load`], this intentionally does not require fetched
@@ -1239,6 +1248,7 @@ fn build_fetch(raw: RawFetch) -> Result<FetchSpec> {
         bail!("vendor_dir {vendor_dir:?} uses a Frost-, Git-, or Cargo-owned directory");
     }
     Ok(FetchSpec {
+        requires: raw.requires,
         url: raw.url,
         sha256: raw.sha256.to_ascii_lowercase(),
         strip_prefix,
@@ -1914,7 +1924,36 @@ fn validate_fetch_vendor_dirs(fetches: &BTreeMap<String, FetchSpec>) -> Result<(
     Ok(())
 }
 
+fn fetch_order(fetches: &BTreeMap<String, FetchSpec>, names: &[String]) -> Result<Vec<String>> {
+    let mut active = std::collections::BTreeSet::new();
+    let mut done = std::collections::BTreeSet::new();
+    let mut order = Vec::new();
+    let mut stack: Vec<_> = names
+        .iter()
+        .rev()
+        .map(|name| (name.as_str(), false))
+        .collect();
+    while let Some((name, finish)) = stack.pop() {
+        if finish {
+            active.remove(name);
+            done.insert(name);
+            order.push(name.to_owned());
+        } else if !done.contains(name) {
+            if !active.insert(name) {
+                bail!("cycle in fetch prerequisites at {name:?}");
+            }
+            let spec = fetches
+                .get(name)
+                .with_context(|| format!("unknown fetch {name:?} in prerequisites"))?;
+            stack.push((name, true));
+            stack.extend(spec.requires.iter().rev().map(|dep| (dep.as_str(), false)));
+        }
+    }
+    Ok(order)
+}
+
 fn validate_fetch_references(manifest: &Manifest) -> Result<()> {
+    manifest.fetch_order(&manifest.fetches.keys().cloned().collect::<Vec<_>>())?;
     for (target_name, target) in &manifest.targets {
         let mut seen = std::collections::BTreeSet::new();
         for name in &target.fetches {
@@ -1959,7 +1998,8 @@ fn resolve_fetch_inputs(workspace_root: &Path, manifest: &mut Manifest) -> Resul
     let fetches = manifest.fetches.clone();
     for (target_name, target) in manifest.targets.iter_mut() {
         let mut inputs = Vec::new();
-        for name in &target.fetches {
+        let closure = fetch_order(&fetches, &target.fetches)?;
+        for name in &closure {
             let spec = &fetches[name];
             let vendor_root = workspace_root.join(&spec.vendor_dir);
             crate::fetch::reject_symlink_components(workspace_root, &spec.vendor_dir)?;
@@ -4206,6 +4246,37 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pinned_prerequisites_are_ordered_and_checked_before_download() {
+        let pin = |name: &str, requires: &str| {
+            format!(
+            "[fetch.{name}]\nurl='https://example.invalid/{name}.zip'\nsha256='{}'\nvendor_dir='vendor/{name}'\nrequires=[{requires}]\n", "a".repeat(64))
+        };
+        let base = "[target.app]\nkind='cc_library'\nsrcs=['a.c']\n";
+        let diamond = format!(
+            "{base}{}{}{}{}",
+            pin("a", "'b','c'"),
+            pin("b", "'d'"),
+            pin("c", "'d'"),
+            pin("d", "")
+        );
+        let manifest = Manifest::parse_str(&diamond).unwrap();
+        assert_eq!(
+            manifest.fetch_order(&["a".into(), "c".into()]).unwrap(),
+            ["d", "b", "c", "a"]
+        );
+        for (text, expected) in [
+            (pin("a", "'x'"), "unknown fetch"),
+            (pin("a", "'a'"), "cycle"),
+            (format!("{}{}", pin("a", "'b'"), pin("b", "'a'")), "cycle"),
+        ] {
+            let message = Manifest::parse_str(&format!("{base}{text}"))
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains(expected), "{message}");
+        }
     }
 
     #[test]

@@ -44,6 +44,11 @@ frost -C my-bazel-workspace import-bazel --dry-run \
 `--bazel PATH` (or `BAZEL_BIN`) selects Bazelisk or a specific binary;
 otherwise `bazel`, then `bazelisk`, is looked up on `PATH`.
 
+Include referenced `filegroup` rules in the query. Nested lists of plain
+C/C++ files from the same package expand in order. Review the resulting
+`srcs` in the preview. For `rules_cc` executables, an additional `cquery`
+checks that the automatically added link library selects its empty default.
+
 ### 2. Read the refusal, if there is one
 
 The importer translates only what it can translate exactly, and it checks the
@@ -54,7 +59,7 @@ no half-migrated workspace is left behind. It stops on:
 |---|---|---|
 | `select()` anywhere in the query result | configuration-dependent; flattening it would pick one branch silently | import one configuration's closure with `--query`, or express the difference as a `[target.NAME.platform.PLAT]` section by hand |
 | external repositories (`@repo//...`) | Frost does not resolve Bazel modules | vendor the dependency, or pin it with `[fetch.NAME]` and write its target |
-| `filegroup`s or generated files in `srcs` | a source that is another rule's output | write that rule as a `genrule` or `command` target first |
+| generated files and non-default filegroup outputs in `srcs` | a source that is another rule's output | write that rule as a `genrule` or `command` target first |
 | `data`, `defines`, `include_prefix`, `strip_include_prefix`, `additional_linker_inputs`, `nocopts`, `win_def_file` | semantics Frost's native rules do not model | translate by hand, or keep that part in Bazel |
 | `alwayslink`, `linkshared` | shared-library and whole-archive link semantics | keep in Bazel |
 | `linkopts` on a `cc_library` | Frost does not export link flags transitively | move the flag to the binaries that need it |

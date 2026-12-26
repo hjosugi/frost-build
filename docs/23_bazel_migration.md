@@ -22,7 +22,8 @@ that a hand-written BUILD lexer understands arbitrary Starlark.
 ## Supported migration subset
 
 - `cc_library`, `cc_binary` and `cc_test`;
-- source labels from the same package;
+- source labels and nested plain `filegroup` lists from the same package,
+  with repeated sources included at their first occurrence;
 - `deps` and `implementation_deps` between imported native rules;
 - `includes`, `copts`, `local_defines`, and binary/test `linkopts`;
 - one generated `frost.toml` per Bazel package, with sanitized target names and
@@ -78,7 +79,7 @@ keep BUILD/MODULE files untouched and restart only after a successful build.
 ## Intentional stops
 
 The importer stops on `select()` rather than flattening configuration branches,
-and on external repositories, filegroups/generated sources, header-only native
+and on external repositories, generated sources, filegroups with data or output groups, header-only native
 targets, `alwayslink`, shared-library semantics, exported `defines`, include
 prefix rewriting, library `linkopts`, data/runfiles, and Bazel make variables.
 These affect semantics and cannot be translated honestly by dropping a field.
@@ -92,3 +93,9 @@ boundaries or receive their own equal-artifact import contract.
 This migration surface complements, rather than replaces, Frost's real Bazel
 performance harness and the capability ledger in
 [14_bazel_gap_analysis.md](14_bazel_gap_analysis.md).
+
+When `rules_cc` appends `@rules_cc//:link_extra_lib` to a binary or test,
+the importer runs one extra `bazel cquery` to check its configured dependencies.
+Only the standard empty selection is omitted. A custom library or a failed
+query stops the import before writing manifests. Use the same configuration
+for the query and the build when comparing results.
