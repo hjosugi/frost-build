@@ -141,11 +141,57 @@ fn frost_label(label: &BazelLabel, names: &BTreeMap<String, String>) -> Result<S
     })
 }
 
-fn source_path(value: &str, package: &str, all_rules: &BTreeSet<String>) -> Result<String> {
-    anyhow::ensure!(
-        !all_rules.contains(value),
-        "srcs entry {value:?} is another rule (filegroup/generated sources are not yet importable)"
-    );
+/// Expand plain filegroups without guessing what an output group or a
+/// generating rule would produce. Preserve the first occurrence of a file.
+fn source_files(
+    rule: &XmlRule,
+    package: &str,
+    rules: &BTreeMap<&str, &XmlRule>,
+) -> Result<Vec<String>> {
+    let mut sources = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut visiting = BTreeSet::new();
+    let mut stack: Vec<_> = rule
+        .list("srcs")
+        .into_iter()
+        .rev()
+        .map(|s| (s, false))
+        .collect();
+    while let Some((name, finish)) = stack.pop() {
+        if finish {
+            visiting.remove(&name);
+            seen.insert(name);
+            continue;
+        }
+        if seen.contains(&name) {
+            continue;
+        }
+        if let Some(group) = rules.get(name.as_str()) {
+            anyhow::ensure!(
+                group.kind() == "filegroup",
+                "unsupported generated source {name:?}"
+            );
+            anyhow::ensure!(
+                parse_label(&name)?.package == package,
+                "filegroup {name:?} is outside package //{package}"
+            );
+            anyhow::ensure!(
+                group.list("data").is_empty()
+                    && group.scalar("output_group").unwrap_or_default().is_empty(),
+                "filegroup {name:?} uses data or output_group"
+            );
+            anyhow::ensure!(visiting.insert(name.clone()), "cyclic filegroup {name:?}");
+            stack.push((name, true));
+            stack.extend(group.list("srcs").into_iter().rev().map(|s| (s, false)));
+        } else {
+            sources.push(source_path(&name, package)?);
+            seen.insert(name);
+        }
+    }
+    Ok(sources)
+}
+
+fn source_path(value: &str, package: &str) -> Result<String> {
     let label = parse_label(value)?;
     anyhow::ensure!(
         label.package == package,
@@ -211,7 +257,7 @@ fn toml_array(values: &[String]) -> Result<String> {
 fn render_rule(
     rule: &XmlRule,
     names: &BTreeMap<String, String>,
-    all_rules: &BTreeSet<String>,
+    all_rules: &BTreeMap<&str, &XmlRule>,
 ) -> Result<(String, String, String)> {
     ensure_supported_attributes(rule)?;
     let label = parse_label(&rule.name)?;
@@ -222,11 +268,7 @@ fn render_rule(
         "cc_test" => "cc_test",
         other => bail!("unsupported Bazel rule {other:?}"),
     };
-    let sources = rule
-        .list("srcs")
-        .iter()
-        .map(|source| source_path(source, &label.package, all_rules))
-        .collect::<Result<Vec<_>>>()?;
+    let sources = source_files(rule, &label.package, all_rules)?;
     anyhow::ensure!(
         !sources.is_empty(),
         "{} {} is header/dep-only; Frost native C/C++ targets currently require a source",
@@ -291,8 +333,8 @@ fn generate_plan(xml: &str, bazel_version: &str) -> Result<ImportPlan> {
     let all_rules = query
         .rules
         .iter()
-        .map(|rule| rule.name.clone())
-        .collect::<BTreeSet<_>>();
+        .map(|rule| (rule.name.as_str(), rule))
+        .collect::<BTreeMap<_, _>>();
     let mut names = BTreeMap::new();
     let mut package_names: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for rule in &supported {
@@ -654,6 +696,30 @@ mod tests {
     <list name="linkopts"><string value="-pthread"/></list>
   </rule>
 </query>"#;
+
+    #[test]
+    fn filegroup_sources_expand_once_and_unsupported_edges_stop_import() {
+        let xml = r#"<query>
+        <rule class="cc_binary rule" name="//:main"><list name="srcs"><label value="//:group"/><label value="//:one.c"/></list></rule>
+        <rule class="filegroup rule" name="//:group"><list name="srcs"><label value="//:inner"/><label value="//:two.c"/></list></rule>
+        <rule class="filegroup rule" name="//:inner"><list name="srcs"><label value="//:one.c"/></list></rule>
+        </query>"#;
+        let plan = generate_plan(xml, "test").unwrap();
+        let body = &plan.files[Path::new("frost.toml")];
+        assert_eq!(body.matches("one.c").count(), 1, "{body}");
+        assert!(body.contains("two.c"), "{body}");
+        for invalid in [
+            xml.replace("//:two.c", "//:group"),
+            xml.replace("//:one.c", "//else:one.c"),
+            xml.replace("filegroup rule", "genrule rule"),
+            xml.replace(
+                r#"name="//:inner">"#,
+                r#"name="//:inner"><string name="output_group" value="hidden"/>"#,
+            ),
+        ] {
+            assert!(generate_plan(&invalid, "test").is_err(), "{invalid}");
+        }
+    }
 
     #[test]
     fn query_xml_becomes_multi_package_frost_manifests() {

@@ -54,7 +54,7 @@ no half-migrated workspace is left behind. It stops on:
 |---|---|---|
 | `select()` anywhere in the query result | configuration-dependent; flattening it would pick one branch silently | import one configuration's closure with `--query`, or express the difference as a `[target.NAME.platform.PLAT]` section by hand |
 | external repositories (`@repo//...`) | Frost does not resolve Bazel modules | vendor the dependency, or pin it with `[fetch.NAME]` and write its target |
-| `filegroup`s or generated files in `srcs` | a source that is another rule's output | write that rule as a `genrule` or `command` target first |
+| generated files and non-default filegroup outputs in `srcs` | a source that is another rule's output | write that rule as a `genrule` or `command` target first |
 | `data`, `defines`, `include_prefix`, `strip_include_prefix`, `additional_linker_inputs`, `nocopts`, `win_def_file` | semantics Frost's native rules do not model | translate by hand, or keep that part in Bazel |
 | `alwayslink`, `linkshared` | shared-library and whole-archive link semantics | keep in Bazel |
 | `linkopts` on a `cc_library` | Frost does not export link flags transitively | move the flag to the binaries that need it |

@@ -6249,6 +6249,40 @@ fn fetch_offline_fails_without_network_and_build_explains_the_missing_input() {
 }
 
 #[test]
+fn a_named_fetch_materializes_and_tracks_its_pinned_prerequisites() {
+    if !fetch_prerequisites_present() {
+        return;
+    }
+    let ws = Workspace::empty("fetch-prerequisite");
+    let archive = fetch_archive(&ws.dir, "first\n");
+    let sha = sha256_hex(&archive);
+    let server = ReleaseServer::start(vec![
+        ("/dep".into(), archive.clone()),
+        ("/base".into(), archive),
+    ]);
+    write_fetch_manifest(&ws, &format!("{}/dep", server.base_url), &sha);
+    ws.write_in("frost.toml", |s| {
+        let parent=s.replace("[fetch.dep]","[fetch.dep]\nrequires=['base']")
+            .replace("\"--input\", \"vendor/dep\"","\"--input\", \"vendor/base\"");
+        format!("{parent}\n[fetch.base]\nurl='{}/base'\nsha256='{sha}'\nstrip_prefix='package'\nvendor_dir='vendor/base'\n",server.base_url)
+    });
+    let (ok, out) = run_fetch(&ws, &["fetch", "dep"]);
+    assert!(ok, "{out}");
+    assert!(ws.dir.join("vendor/base/value.txt").exists());
+    let (ok, out) = run_fetch(&ws, &["fetch", "dep", "--offline"]);
+    assert!(ok, "{out}");
+    let build = || {
+        let (ok, out) = ws.frost(&["build", "bundle"]);
+        assert!(ok, "{out}");
+        std::fs::read(ws.dir.join(".frost/out/debug/dep.jar")).unwrap()
+    };
+    let before = build();
+    ws.write("vendor/base/value.txt", "second\n");
+    assert_ne!(before, build());
+    assert_eq!(server.requests(), 2);
+}
+
+#[test]
 fn fetched_tree_content_participates_in_the_dependent_action_key() {
     if !fetch_prerequisites_present() {
         eprintln!("skipping fetch E2E: curl/wget and tar are required");

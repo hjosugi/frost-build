@@ -40,7 +40,7 @@ pub(crate) fn run_fetch(
 
 fn select_names(manifest: &Manifest, requested: Vec<String>) -> Result<Vec<String>> {
     if requested.is_empty() {
-        return Ok(manifest.fetches.keys().cloned().collect());
+        return manifest.fetch_order(&manifest.fetches.keys().cloned().collect::<Vec<_>>());
     }
     let mut names = Vec::new();
     for name in requested {
@@ -58,7 +58,7 @@ fn select_names(manifest: &Manifest, requested: Vec<String>) -> Result<Vec<Strin
             names.push(name);
         }
     }
-    Ok(names)
+    manifest.fetch_order(&names)
 }
 
 fn fetch_one(

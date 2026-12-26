@@ -136,6 +136,13 @@ not overlap. Archives are `.tar.gz`/`.tgz` or ZIP and may contain only regular
 files and directories; absolute paths, `..`, links, special files, non-UTF-8
 paths and the reserved `.frost-fetch.json` state file are rejected.
 
+A fetch may declare `requires = ["base", "headers"]` to name other pinned
+archives in this workspace. `frost fetch NAME` visits prerequisites first,
+once each even with `--force`. Unknown names and cycles stop manifest loading
+before any download. Targets include every file and state marker in this
+closure in their input keys. Each archive still needs its own URL, digest and
+vendor directory. Package version selection stays with the author.
+
 `frost fetch [NAME ...]` downloads explicitly, verifies SHA-256 before
 publication, stores the verified archive in the local CAS, extracts into a
 sibling staging directory, and renames the complete tree into `vendor_dir`.
