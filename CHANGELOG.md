@@ -5,6 +5,8 @@ All notable changes follow Keep a Changelog and Semantic Versioning. Before
 
 ## [Unreleased]
 
+## [0.18.0-alpha.1] - 2026-12-26
+
 ### Added
 
 - Run eligible file-based commands and genrules on a REAPI server with
