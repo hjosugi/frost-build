@@ -9,6 +9,8 @@ All notable changes follow Keep a Changelog and Semantic Versioning. Before
 
 ### Added
 
+- Pin a prerelease in `.frost-version` or with `install.sh --version`.
+  Default installs and `frost self-update` continue to select stable releases.
 - Run eligible file-based commands and genrules on a REAPI server with
   `--remote-execute`. The flag requires a gRPC cache and explicit uploads.
 - Reuse a JDK compiler across isolated `javac` invocations with

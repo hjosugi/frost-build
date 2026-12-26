@@ -203,6 +203,38 @@ class DistributionTest(unittest.TestCase):
             finally:
                 server.close()
 
+    def test_only_an_explicit_pin_installs_a_prerelease(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            version = "9.8.7-alpha.1"
+            name, data = release_archive(root, version)
+            files = signed_release(root, version, name, data)
+            server = FixtureServer(files)
+            self.addCleanup(server.close)
+            env = install_environment(server, FROST_INSTALL_API_URL=f"{server.base_url}/latest")
+            prefix = root / "prefix"
+            command = ["sh", str(INSTALL), "--prefix", str(prefix)]
+            for metadata in (
+                {"tag_name": f"v{version}"},
+                {"tag_name": "v9.8.7", "prerelease": True},
+                {"tag_name": "v9.8.7", "draft": True},
+            ):
+                files["/latest"] = json.dumps(metadata).encode()
+                default = subprocess.run(command, capture_output=True, env=env)
+                self.assertNotEqual(default.returncode, 0, metadata)
+                self.assertEqual(server.requests, ["/latest"])
+                self.assertFalse(prefix.exists())
+                server.requests.clear()
+            for invalid in ("9.8.07", "9.8.7-rc.01", "9.8.7.4", "9.8.7-alpha..1"):
+                rejected = subprocess.run(command + ["--version", invalid], capture_output=True, env=env)
+                self.assertNotEqual(rejected.returncode, 0, invalid)
+                self.assertEqual(server.requests, [])
+            pinned = subprocess.run(command + ["--version", version], capture_output=True, env=env)
+            self.assertEqual(pinned.returncode, 0, pinned.stderr)
+            self.assertEqual(server.requests, [f"/v{version}/SHA256SUMS", f"/v{version}/{name}"])
+            reported = subprocess.check_output([prefix / "bin/frost", "--version"], text=True)
+            self.assertEqual(reported, f"frost {version}\n")
+
     def test_install_script_rejects_tampering_before_creating_the_prefix(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -240,9 +272,13 @@ class DistributionTest(unittest.TestCase):
                 server.close()
 
     def test_package_manifests_are_derived_only_from_release_checksums(self):
+        for version in ("1.2.3", "1.2.3-alpha.1", "1.2.3-rc-x.2"):
+            with self.subTest(version=version):
+                self.check_manifests(version)
+
+    def check_manifests(self, version: str):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            version = "1.2.3"
             names = [
                 f"frostbuild-v{version}-x86_64-unknown-linux-musl.tar.gz",
                 f"frostbuild-v{version}-aarch64-apple-darwin.tar.gz",
@@ -267,6 +303,10 @@ class DistributionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             sums = root / "SHA256SUMS"
+            sums.write_text(f"{'a' * 64}  frostbuild-v1.2.3-alpha.1-aarch64-apple-darwin.tar.gz\n")
+            with self.assertRaisesRegex(ValueError, "unexpected release asset"):
+                RENDERER.checksums(sums, "1.2.3")
+
             sums.write_text(
                 f"{'a' * 64}  frostbuild-v1.2.2-x86_64-unknown-linux-musl.tar.gz\n",
                 encoding="utf-8",

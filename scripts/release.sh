@@ -21,7 +21,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/release.sh <version> [--push]
 
-  <version>   Release version, X.Y.Z (a leading "v" is accepted and stripped).
+  <version>   X.Y.Z or X.Y.Z-prerelease, optionally prefixed with v.
   --push      Push the current branch after committing.
 
 Then open a PR, merge it, and run the Release workflow for the same version.
@@ -59,7 +59,12 @@ if [ -z "$version" ]; then
   exit 2
 fi
 
-if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+# Numeric identifiers cannot have leading zeroes. An alphanumeric
+# prerelease identifier may start with any number of digits.
+number='(0|[1-9][0-9]*)'
+identifier="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+release_version="^$number[.]$number[.]$number(-$identifier([.]$identifier)*)?$"
+if ! printf '%s' "$version" | LC_ALL=C grep -Eq "$release_version"; then
   echo "release.sh: '$version' is not a semver version (X.Y.Z or X.Y.Z-prerelease)" >&2
   exit 2
 fi

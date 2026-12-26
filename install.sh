@@ -44,10 +44,10 @@ usage() {
     cat <<'EOF'
 Install a checksum-verified FrostBuild release.
 
-Usage: install.sh [--version X.Y.Z] [--prefix DIR] [--verify-signature] [--verify-provenance]
+Usage: install.sh [--version VERSION] [--prefix DIR] [--verify-signature] [--verify-provenance]
 
 Options:
-  --version X.Y.Z      Install this exact release instead of the latest stable one
+  --version VERSION      Pin a release, including a prerelease such as 0.18.0-alpha.1
   --prefix DIR         Install under DIR (default: $HOME/.local)
   --verify-signature   Also require SHA256SUMS to carry the release workflow's
                        keyless Sigstore signature (needs cosign on PATH;
@@ -64,7 +64,7 @@ EOF
 while [ "$#" -gt 0 ]; do
     case "$1" in
     --version)
-        [ "$#" -ge 2 ] || die "--version needs X.Y.Z"
+        [ "$#" -ge 2 ] || die "--version needs a version"
         version=$2
         shift 2
         ;;
@@ -134,15 +134,26 @@ trap cleanup EXIT HUP INT TERM
 
 if [ -z "$version" ]; then
     fetch "$api_url" "$staging/latest.json" || die "cannot query the latest FrostBuild release"
+    if grep -Eq '"(draft|prerelease)"[[:space:]]*:[[:space:]]*true' "$staging/latest.json"; then
+        die "the latest release response is a draft or prerelease"
+    fi
     version=$(
         tr -d '\r\n' <"$staging/latest.json" |
             sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\([^"]*\)".*/\1/p'
     )
-    [ -n "$version" ] || die "the latest release response names no vX.Y.Z tag"
+    # Never opt a default installation into the preview channel.
+    case "$version" in
+    ''|*-*) die "the latest release response names no stable vX.Y.Z tag" ;;
+    esac
 fi
 
-printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' ||
-    die "'$version' is not a semver version (X.Y.Z or X.Y.Z-prerelease)"
+# Numeric identifiers cannot have leading zeroes. An alphanumeric
+# prerelease identifier may start with any number of digits.
+number='(0|[1-9][0-9]*)'
+identifier="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+release_version="^$number[.]$number[.]$number(-$identifier([.]$identifier)*)?$"
+printf '%s' "$version" | LC_ALL=C grep -Eq "$release_version" ||
+    die "'$version' is not an X.Y.Z or X.Y.Z-prerelease version"
 
 system=${FROST_INSTALL_OS:-$(uname -s)}
 machine=${FROST_INSTALL_ARCH:-$(uname -m)}

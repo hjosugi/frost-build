@@ -6322,15 +6322,21 @@ fn fetched_tree_content_participates_in_the_dependent_action_key() {
 /// Pack the real `frost` binary into the archive layout release.yml publishes,
 /// and return `(asset name, bytes)`.
 fn release_archive(scratch: &Path, version: &str, triple: &str) -> (String, Vec<u8>) {
+    release_archive_from(scratch, version, triple, Path::new(frost_bin()))
+}
+
+fn release_archive_from(
+    scratch: &Path,
+    version: &str,
+    triple: &str,
+    binary: &Path,
+) -> (String, Vec<u8>) {
     let name = format!("frostbuild-v{version}-{triple}");
     let stage = scratch.join("stage");
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(stage.join(&name)).expect("stage the archive");
-    std::fs::copy(
-        frost_bin(),
-        executable_path(stage.join(&name).join("frost")),
-    )
-    .expect("copy frost into the archive");
+    std::fs::copy(binary, executable_path(stage.join(&name).join("frost")))
+        .expect("copy frost into the archive");
 
     let asset = if cfg!(windows) {
         format!("{name}.zip")
@@ -6417,28 +6423,39 @@ fn self_update_verifies_and_atomically_replaces_a_standalone_binary() {
         return;
     }
 
-    let version = env!("CARGO_PKG_VERSION");
     let workspace = Workspace::empty("self-update-replace");
+    // The update must actually replace the executable, even on preview
+    // builds where publishing the running binary as "latest" is forbidden.
+    let version = "9.9.9";
+    let source = workspace.dir.join("stable.rs");
+    let candidate = executable_path(workspace.dir.join("stable"));
+    std::fs::write(
+        &source,
+        format!(r#"fn main() {{ println!("frost {version}"); }}"#),
+    )
+    .unwrap();
+    let compile = Command::new("rustc")
+        .arg(&source)
+        .arg("-o")
+        .arg(&candidate)
+        .output()
+        .unwrap();
+    assert!(
+        compile.status.success(),
+        "{}",
+        normalized_output(&compile.stderr)
+    );
     let standalone = executable_path(workspace.dir.join("bin/frost"));
     std::fs::create_dir_all(standalone.parent().unwrap()).unwrap();
     std::fs::copy(frost_bin(), &standalone).expect("copy standalone frost fixture");
-    let (asset, archive) = release_archive(&workspace.dir, version, triple);
+    let (asset, archive) = release_archive_from(&workspace.dir, version, triple, &candidate);
     let sums = format!("{}  {asset}\n", sha256_hex(&archive));
     let server = ReleaseServer::start(vec![
-        (
-            "/latest".into(),
-            format!(
-                r#"{{"tag_name":"v{version}","draft":false,"prerelease":false,"assets":[{{"name":"SHA256SUMS","browser_download_url":"BASE/SHA256SUMS"}},{{"name":"{asset}","browser_download_url":"BASE/{asset}"}}]}}"#
-            )
-            .into_bytes(),
-        ),
         ("/SHA256SUMS".into(), sums.into_bytes()),
         (format!("/{asset}"), archive),
     ]);
 
-    // ReleaseServer chooses its port after the response body is built. Patch
-    // the single metadata fixture through a tiny proxy response served from a
-    // second server so every asset URL is the exact loopback origin under test.
+    // The asset server must have bound its port before we build the metadata.
     let metadata = format!(
         r#"{{"tag_name":"v{version}","draft":false,"prerelease":false,"assets":[{{"name":"SHA256SUMS","browser_download_url":"{}/SHA256SUMS"}},{{"name":"{asset}","browser_download_url":"{}/{asset}"}}]}}"#,
         server.base_url, server.base_url
@@ -6451,7 +6468,7 @@ fn self_update_verifies_and_atomically_replaces_a_standalone_binary() {
             "FROST_SELF_UPDATE_API_URL",
             format!("{}/latest", api.base_url),
         )
-        .env("FROST_SELF_UPDATE_CURRENT_VERSION", "0.0.0")
+        .env("FROST_SELF_UPDATE_CURRENT_VERSION", "9.9.9-alpha.1")
         .env("NO_PROXY", "*")
         .env("no_proxy", "*")
         .output()
@@ -6459,12 +6476,16 @@ fn self_update_verifies_and_atomically_replaces_a_standalone_binary() {
     let text = normalized_output(&output.stdout) + &normalized_output(&output.stderr);
     assert!(output.status.success(), "{text}");
     assert!(
-        text.contains(&format!("updated 0.0.0 -> {version}")),
+        text.contains(&format!("updated 9.9.9-alpha.1 -> {version}")),
         "{text}"
     );
     assert_eq!(api.requests(), 1, "metadata must be fetched once");
     assert_eq!(server.requests(), 2, "both verified assets must be fetched");
 
+    assert_eq!(
+        std::fs::read(&standalone).unwrap(),
+        std::fs::read(&candidate).unwrap()
+    );
     let version_output = Command::new(&standalone)
         .arg("--version")
         .output()
@@ -6556,6 +6577,32 @@ fn run_wrapper(workspace: &Workspace, args: &[&str], env: &[(&str, &str)]) -> (b
 }
 
 #[test]
+fn frostw_rejects_incomplete_or_extra_version_components_without_fetching() {
+    let server = ReleaseServer::start(vec![]);
+    for version in [
+        "1.2.3.4",
+        "v1.2.3",
+        "1.2.3+build",
+        "1.2.03",
+        "1.2.3-rc.01",
+        "1.2.3a",
+        "1.2.3-",
+        "1.2.3-.a",
+        "1.2.3-x..y",
+        "1.2.3-a.",
+    ] {
+        let ws = wrapper_workspace("frostw-invalid", version);
+        let (ok, text) = run_wrapper(
+            &ws,
+            &["--version"],
+            &[("FROSTW_RELEASE_BASE_URL", server.base_url.as_str())],
+        );
+        assert!(!ok && text.contains("X.Y.Z"), "{version}: {text}");
+    }
+    assert_eq!(server.requests(), 0);
+}
+
+#[test]
 fn frostw_fetches_verifies_and_runs_the_version_the_workspace_declares() {
     let Some(triple) = release_triple() else {
         eprintln!("skipping frostw download E2E: no release is published for this host");
@@ -6568,7 +6615,7 @@ fn frostw_fetches_verifies_and_runs_the_version_the_workspace_declares() {
 
     // Deliberately not this binary's own version: a frost already on PATH must
     // not be able to satisfy the pin and hide the download path.
-    let version = "9.9.9";
+    let version = "9.9.9-alpha.1";
     let workspace = wrapper_workspace("frostw-download", version);
     let (asset, archive) = release_archive(&workspace.dir, version, triple);
     let sums = format!("{}  {asset}\n", sha256_hex(&archive));
@@ -6587,7 +6634,7 @@ fn frostw_fetches_verifies_and_runs_the_version_the_workspace_declares() {
     let (ok, out) = run_wrapper(&workspace, &["--version"], &env);
     assert!(ok, "frostw could not install the declared version:\n{out}");
     assert!(
-        out.contains("downloading frost 9.9.9"),
+        out.contains(&format!("downloading frost {version}")),
         "the wait has to be explained while it happens:\n{out}"
     );
     assert!(
