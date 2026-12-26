@@ -37,7 +37,7 @@ memmap2.workspace = true
 postcard.workspace = true
 rayon.workspace = true
 ignore.workspace = true
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"], optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
 
 [dev-dependencies]
