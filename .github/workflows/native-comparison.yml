@@ -1,0 +1,39 @@
+name: Native C comparison
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/bench_zstd.py
+      - .github/workflows/native-comparison.yml
+
+permissions:
+  contents: read
+
+jobs:
+  zstd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          toolchain: 1.95.0
+      - uses: Swatinem/rust-cache@770a4141d216c808f6a0edd5ce7e70f2a7731e2f # v2
+      - run: cargo build --release --locked -p frostbuild-cli
+      - name: Fetch pinned Bazel and Zstandard
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --retry 3 -fsSL https://releases.bazel.build/9.4.0/release/bazel-9.4.0-linux-x86_64 -o bazel
+          echo 'f7d70d1e2a3d34957b5dfe9c6af5951d86067c3ae0da424bbd8418c01fad7685  bazel' | sha256sum -c -
+          chmod +x bazel
+          curl --retry 3 -fsSL https://codeload.github.com/facebook/zstd/tar.gz/refs/tags/v1.5.7 -o source.tar.gz
+          echo '37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3  source.tar.gz' | sha256sum -c -
+          tar xzf source.tar.gz zstd-1.5.7/lib
+      - name: Verify compression and edited versions after every build
+        run: |
+          python3 scripts/bench_zstd.py "$RUNNER_TEMP/zstd-1.5.7" \
+            --frost target/release/frost --bazel "$RUNNER_TEMP/bazel" --out zstd.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-zstd
+          path: zstd.json
