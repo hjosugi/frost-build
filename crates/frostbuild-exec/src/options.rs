@@ -19,6 +19,7 @@ pub struct BuildOptions {
     /// Run each action in a private tree holding only what the sandbox would
     /// let it see, on any host. See `hermetic.rs`.
     pub hermetic: bool,
+    pub javac_worker: bool,
     /// How that tree is filled.
     pub materialize: crate::materialize::Materialization,
     pub check_determinism: bool,
@@ -195,6 +196,7 @@ impl Default for BuildOptions {
             no_cache: false,
             sandbox: false,
             hermetic: false,
+            javac_worker: false,
             materialize: crate::materialize::Materialization::Auto,
             check_determinism: false,
             cas_max_bytes: DEFAULT_CAS_MAX_BYTES,

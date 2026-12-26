@@ -794,6 +794,7 @@ dependencies = [
  "postcard",
  "rayon",
  "serde",
+ "tempfile",
  "windows-sys 0.101.0",
 ]
 

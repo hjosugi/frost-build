@@ -302,3 +302,38 @@ and [`ts_worker.mjs`](../bench/fixtures/persistent-worker/ts_worker.mjs);
 their headers document the one-line protocols. `tests/test_bench_persistent_worker.py`
 checks the fixture generators, the statistics and the facts this memo quotes
 from the checked-in report, so it runs in CI without either toolchain.
+
+## Opt-in javac worker
+
+For a project with many small, independent Java compilations, run
+`frost build --hermetic --javac-worker --verbose`. Each eligible command uses
+the JDK next to its declared `javac`. Use a direct JDK path when a version
+manager puts a shim on PATH. The worker needs a modular JDK with source-file
+launch support (JDK 11 or later).
+
+```toml
+[toolchain.tools]
+javac = "javac"
+
+[target.hello]
+kind = "command"
+tool = "javac"
+inputs = ["src/Hello.java"]
+outputs = ["classes/${config}/Hello.class"]
+args = ["-proc:none", "-g", "-d", "classes/${config}", "src/Hello.java"]
+```
+
+A single JVM serves one request at a time within the invocation. The compiler
+opens a fresh file manager for every request in its own materialized tree.
+The worker accepts explicit sources, a destination, `-proc:none`, optional
+debug flags, UTF-8, `--release`, `-parameters`, `-Werror` and at most one
+declared classpath JAR. Plugin options, arbitrary environment, timeout-bound
+actions, determinism checks and more complex pipelines use ordinary javac.
+The worker exits at build completion. A dropped channel, compiler error or
+60-second worker deadline discards the JVM and resets the tree before a cold
+retry. Cancellation stops the worker. The bridge is private to Frost.
+
+The end-to-end test compiles two different Hello classes in one process,
+checks that their bytes differ and compares both against a cold build.
+Measure the complete build before enabling this on a wide project because
+a serial worker can lose to parallel compilation.

@@ -277,6 +277,8 @@ eligible Unix command and genrule actions. Native compilation, tests and
 directory outputs stay local. See [remote cache](docs/07_remote_cache_study.md) and
 [remote execution](docs/11_remote_execution_study.md).
 
+For many small Java targets, see [isolated javac workers](docs/31_persistent_workers.md#opt-in-javac-worker).
+
 ## Repository layout
 
 ```text
