@@ -616,14 +616,14 @@ fn version(value: &Option<crate::proto::build::bazel::semver::SemVer>) -> String
         .unwrap_or_default()
 }
 
-fn to_proto_digest(digest: &Digest) -> repb::Digest {
+pub(crate) fn to_proto_digest(digest: &Digest) -> repb::Digest {
     repb::Digest {
         hash: digest.hash.clone(),
         size_bytes: digest.size_bytes,
     }
 }
 
-fn from_proto_digest(digest: &repb::Digest) -> Digest {
+pub(crate) fn from_proto_digest(digest: &repb::Digest) -> Digest {
     Digest {
         hash: digest.hash.clone(),
         size_bytes: digest.size_bytes,

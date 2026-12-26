@@ -8911,3 +8911,77 @@ fn build_event_protocol_writes_a_bep_shaped_file() {
         true
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn remote_execution_is_explicit_and_rejects_incomplete_or_corrupt_outputs() {
+    use frostbuild_reapi::{
+        proto::build::bazel::remote::execution::v2 as pb,
+        testing::{Faults, TestServer},
+        Digest,
+    };
+    use std::os::unix::fs::PermissionsExt;
+    let bytes = b"remote\n";
+    for (case, enabled, path, content) in [
+        ("off", false, "result", bytes.as_slice()),
+        ("ok", true, "result", bytes.as_slice()),
+        ("corrupt", true, "result", b"wrong".as_slice()),
+        ("unexpected", true, "other", bytes.as_slice()),
+    ] {
+        let digest = Digest::sha256(bytes);
+        let server = TestServer::start_with(Faults {
+            execution_result: Some(pb::ActionResult {
+                output_files: vec![pb::OutputFile {
+                    path: path.into(),
+                    contents: content.into(),
+                    is_executable: true,
+                    digest: Some(pb::Digest {
+                        hash: digest.hash,
+                        size_bytes: digest.size_bytes,
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let ws = Workspace::empty(&format!("execute-{case}"));
+        ws.write("input", "local\n");
+        ws.write(
+            "frost.toml",
+            r#"
+[workspace]
+default_targets = ["copy"]
+[target.copy]
+kind = "genrule"
+inputs = ["input"]
+cmd = "cat input > ${out}"
+outputs = ["result"]
+"#,
+        );
+        let mut args = vec![
+            "build",
+            "--remote-cache",
+            server.endpoint(),
+            "--remote-upload",
+            "--verbose",
+        ];
+        if enabled {
+            args.push("--remote-execute");
+        }
+        let (ok, out) = ws.frost(&args);
+        assert!(ok, "{case}: {out}");
+        assert_eq!(server.execute_calls(), u64::from(enabled), "{case}: {out}");
+        let file = ws.dir.join("result");
+        assert!(!ws.dir.join("other").exists());
+        if case == "ok" {
+            assert_eq!(std::fs::read(&file).unwrap(), bytes);
+            assert_ne!(
+                std::fs::metadata(file).unwrap().permissions().mode() & 0o111,
+                0
+            );
+        } else {
+            assert_eq!(std::fs::read(file).unwrap(), b"local\n");
+        }
+    }
+}

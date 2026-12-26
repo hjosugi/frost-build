@@ -75,6 +75,29 @@ impl<'a> Engine<'a> {
         action: &frostbuild_core::graph::ActionNode,
         inputs: &BTreeMap<String, String>,
     ) -> std::result::Result<CommandBatch, String> {
+        #[cfg(unix)]
+        if let Some(remote) = self
+            .opts
+            .remote
+            .as_deref()
+            .filter(|r| r.execution_enabled())
+        {
+            match self.execute_remote(remote, action, inputs) {
+                Ok(Some(batch)) => return Ok(batch),
+                Ok(None) => (),
+                Err(error) => {
+                    if was_cancelled() {
+                        return Err("cancelled during remote execution".into());
+                    }
+                    if self.opts.verbose {
+                        eprintln!(
+                            "{}: remote execution failed, running locally ({error:#})",
+                            action.id
+                        );
+                    }
+                }
+            }
+        }
         if let Some(spec) = &action.coverage {
             return Ok(self.merge_coverage(action, spec));
         }
@@ -419,7 +442,7 @@ impl<'a> Engine<'a> {
         }
     }
 
-    fn action_reads_a_stamp(&self, action: &frostbuild_core::graph::ActionNode) -> bool {
+    pub(crate) fn action_reads_a_stamp(&self, action: &frostbuild_core::graph::ActionNode) -> bool {
         !action.stable_stamps.is_empty() || !action.volatile_stamps.is_empty()
     }
 }

@@ -175,6 +175,10 @@ pub(crate) enum Cmd {
         /// Also publish what this build produces to --remote-cache
         #[arg(long, requires = "remote_cache")]
         remote_upload: bool,
+        /// Send declared inputs of eligible command and genrule actions to
+        /// the trusted REAPI worker behind --remote-cache. Requires upload.
+        #[arg(long, requires = "remote_upload")]
+        remote_execute: bool,
         /// Seconds to wait for one remote cache request
         #[arg(
             long,
@@ -457,6 +461,10 @@ pub(crate) enum Cmd {
         /// Also publish what this build produces to --remote-cache
         #[arg(long, requires = "remote_cache")]
         remote_upload: bool,
+        /// Send declared inputs of eligible command and genrule actions to
+        /// the trusted REAPI worker behind --remote-cache. Requires upload.
+        #[arg(long, requires = "remote_upload")]
+        remote_execute: bool,
         /// Seconds to wait for one remote cache request
         #[arg(
             long,
