@@ -845,3 +845,18 @@ The source and shared header edits change that number every time. The
 checks run outside the timer. Each tool supplies its own default toolchain
 flags in addition to the listed options. Compare elapsed time on one runner
 and inspect raw samples before making a claim about developer latency.
+
+[CI run 51925729292](https://github.com/hjosugi/frost-build/actions/runs/51925729292)
+tested commit `4b5a4e9` on a four-vCPU Linux runner with GCC 15.2 and
+34 translation units. The [raw samples](../bench/baselines/2026-12-26-native-zstd.json)
+include initial load, flags, tool versions and the single setup run.
+The Frost version string predates the release of these changes.
+
+| Incremental build | Pairs | Frost median | Bazel 9.4.0 median |
+|---|---:|---:|---:|
+| No edits | 7 | 4.816 ms | 161.298 ms |
+| One C source | 7 | 412.374 ms | 538.439 ms |
+| Shared header | 3 | 10,891.259 ms | 12,733.039 ms |
+
+The header comparison has only three pairs. The run gives no estimate for
+distributed builds, larger monorepos or other languages.

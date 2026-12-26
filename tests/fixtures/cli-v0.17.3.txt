@@ -1,0 +1,50 @@
+frost --build-event-json=VALUE --build-event-protocol=VALUE --config=VALUE --invocation-id=VALUE --no-frostrc -C/--workspace=VALUE
+frost bazel-dev <target> <args...> --bazel-arg=VALUE --bazel=VALUE --debounce-ms=VALUE
+frost build <targets...> --all-platforms --check-determinism=VALUE --daemon --estimator=VALUE --explain --hermetic --local-cpu-resources=VALUE --local-ram-resources=VALUE --local-test-jobs=VALUE --materialize=VALUE --no-cache --no-stamp --no-tui --platform=VALUE --profile=VALUE --remote-cache=VALUE --remote-timeout=VALUE --remote-upload --report=VALUE --sandbox --scheduler=VALUE --stamp-optional --stats --timeout=VALUE --trace=VALUE -j/--jobs=VALUE -k/--keep-going -v/--verbose
+frost cache
+frost cache stats --json
+frost clean --cache --platform=VALUE --profile=VALUE
+frost compdb --output=VALUE --platform=VALUE --profile=VALUE
+frost completions <shell> --dry-run --install
+frost coverage-lcov --gcda=VALUE --gcov=VALUE --objects=VALUE --output=VALUE
+frost daemon
+frost daemon restart
+frost daemon start
+frost daemon status --json
+frost daemon stop
+frost debug <target> <program_args...> --debugger=VALUE --platform=VALUE --print --profile=VALUE -j/--jobs=VALUE
+frost dev <target> <program_args...> --debounce-ms=VALUE --platform=VALUE --profile=VALUE --runner=VALUE -j/--jobs=VALUE
+frost doctor --json --platform=VALUE --profile=VALUE
+frost explain <target> --platform=VALUE --profile=VALUE
+frost fetch <names...> --force --offline
+frost fmt --check
+frost graph --dot --platform=VALUE --profile=VALUE
+frost ide <target> --dry-run --output=VALUE --platform=VALUE --profile=VALUE -j/--jobs=VALUE
+frost import-bazel --bazel=VALUE --dry-run --query=VALUE
+frost import-dotnet <project> --dotnet=VALUE --dry-run --output=VALUE
+frost import-ninja <ninja> --output=VALUE
+frost import-npm --dry-run --node=VALUE --npm=VALUE --script=VALUE --vite-builds
+frost info <key> --json --platform=VALUE --profile=VALUE
+frost init --dry-run --language=VALUE --wrapper
+frost journal
+frost journal diff <first> <second>
+frost journal export --out=VALUE --platform=VALUE --profile=VALUE
+frost lint --json
+frost lsp
+frost pack-jar --input=VALUE --main-class=VALUE --output=VALUE
+frost pack-wheel --distribution=VALUE --input=VALUE --output=VALUE --version=VALUE
+frost pick --platform=VALUE --print --profile=VALUE --tests
+frost plan <targets...> --platform=VALUE --profile=VALUE
+frost query
+frost query actions <targets...> --attr=VALUE --json --kind=VALUE --output=VALUE
+frost query allpaths <from> <to> --attr=VALUE --json --kind=VALUE --limit=VALUE --output=VALUE
+frost query deps <target> --attr=VALUE --json --kind=VALUE --output=VALUE
+frost query owners <paths...> --attr=VALUE --json --kind=VALUE --output=VALUE
+frost query rdeps <target> --attr=VALUE --json --kind=VALUE --output=VALUE
+frost query somepath <from> <to> --attr=VALUE --json --kind=VALUE --output=VALUE
+frost query targets --attr=VALUE --json --kind=VALUE --output=VALUE
+frost run <target> <program_args...> --platform=VALUE --print --profile=VALUE --runner=VALUE -j/--jobs=VALUE
+frost self-update --check
+frost simulate <targets...> --jobs=VALUE --json --local-cpu-resources=VALUE --local-ram-resources=VALUE --local-test-jobs=VALUE --platform=VALUE --profile=VALUE
+frost test <targets...> --affected --all --all-platforms --coverage --daemon --estimator=VALUE --explain --hermetic --local-cpu-resources=VALUE --local-ram-resources=VALUE --local-test-jobs=VALUE --materialize=VALUE --no-cache --no-stamp --no-tui --platform=VALUE --predictive --profile=VALUE --remote-cache=VALUE --remote-timeout=VALUE --remote-upload --report=VALUE --runs-per-test=VALUE --sandbox --scheduler=VALUE --stamp-optional --test-arg=VALUE --test-env=VALUE --test-filter=VALUE --test-output=VALUE --timeout=VALUE -j/--jobs=VALUE -k/--keep-going
+frost watch <targets...> --debounce-ms=VALUE --platform=VALUE --profile=VALUE --run=VALUE -j/--jobs=VALUE

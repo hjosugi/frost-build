@@ -91,5 +91,5 @@ Deliberately not implemented yet:
 - `https://`. Rather than pretend to verify a certificate, the HTTP backend
   refuses `https://` with the suggestion to terminate TLS locally; TLS is carried
   by REAPI's `grpcs://` instead
-- remote execution (#64), which needs this data plane first
+- remote execution of native compiler actions. See the [file-based subset](11_remote_execution_study.md#running-file-actions-on-a-trusted-worker) for supported commands.
 

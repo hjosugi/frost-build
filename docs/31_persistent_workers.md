@@ -1,10 +1,18 @@
 # Persistent workers and dynamic execution
 
-Decision record for #145, September 2026. It revisits the **Defer** row in
-[14](14_bazel_gap_analysis.md) with measurements rather than the argument that
-row was written from.
+## Current support
 
-**Decision.**
+Use the [opt-in javac worker](#opt-in-javac-worker) for isolated Java
+compilation. It uses a private JDK bridge. General-purpose workers and
+dynamic execution remain future work. File-based remote execution now has
+[its own command-line option](11_remote_execution_study.md#running-file-actions-on-a-trusted-worker).
+Racing an action locally and remotely would still require per-action
+cancellation and a rule for publishing the winning result.
+
+## September 2026 decision record
+
+The original study for #145 below records the measurements and assumptions
+that preceded the isolated javac implementation.
 
 - **Persistent workers: defer past 1.0, with the design fixed here.** The
   row's premise holds for the JVM: a warm javac worker spent **6.2x less CPU**

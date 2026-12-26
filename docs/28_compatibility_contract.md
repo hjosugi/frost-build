@@ -35,6 +35,32 @@ refuses a `schema` that is not the one it knows — `tests/test_frost_junit.py`
 drives both, plus the one case an additive change cannot cover, a `result` name
 the reader is too old to understand.
 
+### Checking an upgrade from a release
+
+The independent [release fixture](../tests/fixtures/cli-v0.17.3.txt) is the
+CLI snapshot from tag `v0.17.3`. Regenerating the current snapshot leaves
+that fixture untouched. CI checks command paths, positional order and
+repetition, option spellings and whether options take values. Keep the
+fixture fixed during normal CLI updates. Add a new baseline when 1.0 ships.
+
+On Linux, CI verifies the archived v0.17.3 binary against a pinned SHA-256
+and runs both binaries on the same workspace. The test compares representative
+JSON fields from all six commands in the contract, build and cache-hit
+events, lint rule identity, output paths, target names and exit codes.
+It edits a source without changing its size or modification time before
+the first upgraded build and verifies both the new bytes and the next cache hit.
+
+To reproduce with an extracted release and a local build, run
+
+```sh
+cargo build --locked -p frostbuild-cli
+FROST_PREVIOUS=/path/to/v0.17.3/frost FROST_CANDIDATE=target/debug/frost python3 tests/test_compatibility.py -v
+```
+
+This example covers one Unix genrule workload. Other command defaults,
+optional JSON fields and platform-specific behavior still need their
+individual tests and release review.
+
 ### Exit codes
 
 | Code | Class | Meaning | What falls in it |
@@ -147,7 +173,7 @@ damages each file in turn and requires the next build to match a clean one; see
 
 1. **Additive change** — a new subcommand, option, manifest key or JSON field.
    Ship it. Refresh the CLI snapshot with `UPDATE_CLI_SURFACE=1 cargo test -p
-   frostbuild-cli --bin frost`. No deprecation period applies.
+   frostbuild-cli --lib cli_surface_tests`. No deprecation period applies.
 2. **Rename** — keep the old spelling working as a hidden alias, and warn once
    per invocation on stderr, naming the replacement. The alias lives for at
    least one minor release before removal, and both the introduction and the

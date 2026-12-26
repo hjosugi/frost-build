@@ -1,9 +1,14 @@
 # Remote execution study
 
-Decision: remote execution remains a v2 feature, and the v1 action/CAS model is
-REAPI-translatable without a cache-format migration. The external
-interoperability gate was completed on 28 July 2026 against BuildGrid 0.8.4 and
-a BuildBox worker.
+Frost supports [opt-in execution of file actions](#running-file-actions-on-a-trusted-worker)
+on trusted REAPI workers. Native compiler discovery, output trees and
+automatic toolchain packaging still require the local executor.
+
+## Original interoperability study
+
+The v1 action/CAS model is REAPI-translatable without a cache-format
+migration. The external interoperability gate was completed on 28 July 2026
+against BuildGrid 0.8.4 and a BuildBox worker.
 
 The checked certificate is
 [`2026-07-28-buildgrid-reapi-poc.json`](../bench/baselines/2026-07-28-buildgrid-reapi-poc.json).
