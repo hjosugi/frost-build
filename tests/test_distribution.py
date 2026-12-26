@@ -35,7 +35,7 @@ PACKAGER = load_script("package_release")
 
 RELEASE_IDENTITY = (
     r"^https://github\.com/hjosugi/frost-build/\.github/workflows/release\.yml"
-    r"@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$"
+    r"@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$"
 )
 SIGSTORE_ISSUER = "https://token.actions.githubusercontent.com"
 

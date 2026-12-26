@@ -31,9 +31,31 @@ if not defined version (
     exit /b 2
 )
 
-echo %version%|findstr /r /c:"^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$" >nul
+rem findstr has no grouping or alternation, so the semver check is a prefix
+rem match (X.Y.Z) plus a charset check for the optional -prerelease suffix.
+echo %version%|findstr /r /c:"^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" >nul
 if errorlevel 1 (
-    call :say "%versionFile% names '%version%', which is not an X.Y.Z version"
+    call :say "%versionFile% names '%version%', which is not a semver version (X.Y.Z or X.Y.Z-prerelease)"
+    exit /b 2
+)
+echo %version%|findstr /r /c:"[^0-9A-Za-z.-]" >nul
+if not errorlevel 1 (
+    call :say "%versionFile% names '%version%', which has characters a semver version never carries"
+    exit /b 2
+)
+echo %version%|findstr /r /c:"\.\." >nul
+if not errorlevel 1 (
+    call :say "%versionFile% names '%version%', which has empty prerelease segments"
+    exit /b 2
+)
+echo %version%|findstr /r /c:"--" >nul
+if not errorlevel 1 (
+    call :say "%versionFile% names '%version%', which has empty prerelease segments"
+    exit /b 2
+)
+echo %version%|findstr /r /c:"[-.]$" >nul
+if not errorlevel 1 (
+    call :say "%versionFile% names '%version%', which ends an identifier early"
     exit /b 2
 )
 

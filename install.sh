@@ -29,7 +29,7 @@ verify_provenance=${FROST_INSTALL_VERIFY_PROVENANCE:-0}
 # changes these, to point an installer test at its own signatures.
 signer_workflow=${FROST_INSTALL_SIGNER_WORKFLOW:-.github/workflows/release.yml}
 signer_ref=${FROST_INSTALL_SIGNER_REF_REGEXP:-}
-[ -n "$signer_ref" ] || signer_ref='refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)'
+[ -n "$signer_ref" ] || signer_ref='refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)'
 
 say() {
     printf '%s: %s\n' "$program" "$1" >&2

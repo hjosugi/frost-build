@@ -36,28 +36,76 @@ struct ReleaseAsset {
     browser_download_url: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct Version(u64, u64, u64);
+/// A release version: X.Y.Z with an optional semver prerelease suffix.
+/// A prerelease sorts before its release (`0.18.0-alpha.1 < 0.18.0`); among
+/// prereleases, identifiers compare lexically, which is close enough for an
+/// update prompt. Self-update only ever downloads stable releases — the
+/// suffix matters only for recognizing the version a dev is already running.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Version {
+    core: (u64, u64, u64),
+    prerelease: Option<String>,
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.core
+            .cmp(&other.core)
+            .then_with(|| match (&self.prerelease, &other.prerelease) {
+                (None, None) => Ordering::Equal,
+                (None, Some(_)) => Ordering::Greater,
+                (Some(_), None) => Ordering::Less,
+                (Some(a), Some(b)) => a.cmp(b),
+            })
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
 
 impl Version {
     fn parse(value: &str) -> Result<Self> {
-        let mut parts = value.split('.');
+        let (core, prerelease) = match value.split_once('-') {
+            Some((core, suffix)) => {
+                // Each dot-separated identifier is non-empty alphanumerics or
+                // hyphens; `1.2.3-` and `1.2.3-alpha..1` are not versions.
+                let well_formed = !suffix.is_empty()
+                    && suffix.split('.').all(|ident| {
+                        !ident.is_empty()
+                            && ident
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                    });
+                if !well_formed {
+                    bail!("release version {value:?} is not semver X.Y.Z[-prerelease]");
+                }
+                (core, Some(suffix.to_string()))
+            }
+            None => (value, None),
+        };
+        let mut parts = core.split('.');
         let major = parse_component(parts.next(), value)?;
         let minor = parse_component(parts.next(), value)?;
         let patch = parse_component(parts.next(), value)?;
         if parts.next().is_some() {
-            bail!("release version {value:?} is not X.Y.Z");
+            bail!("release version {value:?} is not semver X.Y.Z[-prerelease]");
         }
-        Ok(Self(major, minor, patch))
+        Ok(Self {
+            core: (major, minor, patch),
+            prerelease,
+        })
     }
 }
 
 fn parse_component(component: Option<&str>, whole: &str) -> Result<u64> {
     let component = component
         .filter(|part| !part.is_empty())
-        .with_context(|| format!("release version {whole:?} is not X.Y.Z"))?;
+        .with_context(|| format!("release version {whole:?} is not semver X.Y.Z[-prerelease]"))?;
     if !component.bytes().all(|byte| byte.is_ascii_digit()) {
-        bail!("release version {whole:?} is not X.Y.Z");
+        bail!("release version {whole:?} is not semver X.Y.Z[-prerelease]");
     }
     component
         .parse()
@@ -304,6 +352,17 @@ mod tests {
         assert!(Version::parse("1.2.3.4").is_err());
         assert!(Version::parse("1.2.x").is_err());
         assert!(Version::parse("1.12.0").unwrap() > Version::parse("1.2.99").unwrap());
+    }
+
+    #[test]
+    fn prerelease_versions_parse_and_sort_below_their_release() {
+        assert!(Version::parse("1.2.3-alpha.1").is_ok());
+        assert!(Version::parse("1.2.3-").is_err());
+        assert!(Version::parse("1.2.3-alpha..1").is_err());
+        assert!(Version::parse("1.2.3-alpha.").is_err());
+        assert!(Version::parse("1.2.3.4-alpha").is_err());
+        assert!(Version::parse("1.2.3-alpha.1").unwrap() < Version::parse("1.2.3").unwrap());
+        assert!(Version::parse("1.2.3-alpha.2").unwrap() > Version::parse("1.2.3-alpha.1").unwrap());
     }
 
     #[test]

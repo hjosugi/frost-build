@@ -11,8 +11,14 @@ from pathlib import Path
 
 PRERELEASE = r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 VERSION = re.compile(rf"^[0-9]+\.[0-9]+\.[0-9]+{PRERELEASE}$")
+# A prerelease version may itself contain hyphen-separated identifiers, which
+# makes "the part before the target triple" ambiguous for a loose `[^/]+`
+# triple: greedy backtracking happily absorbs `-aarch64-apple` into the
+# version. Matching only the triples the release workflow actually publishes
+# keeps the split unique.
+TRIPLE = r"(?:x86_64-unknown-linux-musl|aarch64-apple-darwin|x86_64-apple-darwin|x86_64-pc-windows-msvc)"
 ARCHIVE = re.compile(
-    rf"^frostbuild-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+{PRERELEASE})-(?P<triple>[^/]+)\.(?:tar\.gz|zip)$"
+    rf"^frostbuild-v(?P<version>[0-9]+\.[0-9]+\.[0-9]+{PRERELEASE})-(?P<triple>{TRIPLE})\.(?:tar\.gz|zip)$"
 )
 SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 BASE = "https://github.com/hjosugi/frost-build/releases/download"
