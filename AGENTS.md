@@ -11,6 +11,17 @@ batch, then carry it through without asking for confirmation again. The
 personal rules for external repositories, human-authored work, legal
 agreements and destructive administration continue to apply.
 
+### Same-account branch and PR cleanup (2026-12-27 JST)
+
+For requested cleanup in `hjosugi/frost-build`, the user also approves the
+routine steps above for PRs opened by `hjosugi` from this repository into
+`main`, including when a person and an agent share the account. Preserve
+existing commits, fix and push to the verified PR branch, wait for the
+checks to pass, merge, then remove the merged task branch. Announce the
+batch and proceed without asking again. This approval is limited to this
+repository and excludes third-party contributions, rewriting history,
+release tags, publication and destructive administration.
+
 ## Compact test output
 
 When RTK is installed, use `rtk cargo test` for routine local Rust checks.
