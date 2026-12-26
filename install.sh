@@ -141,8 +141,8 @@ if [ -z "$version" ]; then
     [ -n "$version" ] || die "the latest release response names no vX.Y.Z tag"
 fi
 
-printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
-    die "'$version' is not an X.Y.Z version"
+printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$' ||
+    die "'$version' is not a semver version (X.Y.Z or X.Y.Z-prerelease)"
 
 system=${FROST_INSTALL_OS:-$(uname -s)}
 machine=${FROST_INSTALL_ARCH:-$(uname -m)}

@@ -362,7 +362,9 @@ mod tests {
         assert!(Version::parse("1.2.3-alpha.").is_err());
         assert!(Version::parse("1.2.3.4-alpha").is_err());
         assert!(Version::parse("1.2.3-alpha.1").unwrap() < Version::parse("1.2.3").unwrap());
-        assert!(Version::parse("1.2.3-alpha.2").unwrap() > Version::parse("1.2.3-alpha.1").unwrap());
+        assert!(
+            Version::parse("1.2.3-alpha.2").unwrap() > Version::parse("1.2.3-alpha.1").unwrap()
+        );
     }
 
     #[test]
