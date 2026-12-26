@@ -1,12 +1,14 @@
 # Persistent workers and dynamic execution: implementation plan
 
-Status: deferred, with a concrete landing plan. The measurements and hazards
+Status: the isolated single-process javac path is available with
+`--hermetic --javac-worker`. See [the worker contract](31_persistent_workers.md#opt-in-javac-worker).
+The following original plan still applies to generalized workers and dynamic execution. The measurements and hazards
 are in [31_persistent_workers.md](31_persistent_workers.md) and
 [11_remote_execution_study.md](11_remote_execution_study.md). This page is the
 engineering sequence that turns those studies into code when the blocking
 preconditions are met.
 
-## Why this is not implemented yet
+## Original constraints on worker reuse
 
 The existing defer is a decision, not a backlog gap:
 

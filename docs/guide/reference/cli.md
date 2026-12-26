@@ -282,6 +282,9 @@ Options:
       --hermetic
           Run each action in a private tree holding only the files it may read, so an undeclared input fails the build on any host. No extra tool; not a security boundary
 
+      --javac-worker
+          Reuse one JDK compiler process for eligible isolated javac commands
+
       --materialize <STRATEGY>
           How --hermetic places inputs in each action's tree: the host's first working strategy, or one named (`frost doctor` shows which work here)
 
@@ -2392,6 +2395,9 @@ Options:
 
       --hermetic
           Run each action in a private tree holding only the files it may read, so an undeclared input fails the build on any host. No extra tool; not a security boundary
+
+      --javac-worker
+          Reuse one JDK compiler process for eligible isolated javac commands
 
       --materialize <STRATEGY>
           How --hermetic places inputs in each action's tree: the host's first working strategy, or one named (`frost doctor` shows which work here)

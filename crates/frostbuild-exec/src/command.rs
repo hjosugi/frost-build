@@ -42,7 +42,10 @@ fn quote_response_argument(argument: &str) -> String {
 impl<'a> Engine<'a> {
     /// The limit for one action: what the target declared, else what the
     /// invocation asked for, else the default that only tests carry.
-    fn timeout_for(&self, action: &frostbuild_core::graph::ActionNode) -> Option<Duration> {
+    pub(crate) fn timeout_for(
+        &self,
+        action: &frostbuild_core::graph::ActionNode,
+    ) -> Option<Duration> {
         resolve_timeout(
             self.graph
                 .targets
@@ -109,26 +112,42 @@ impl<'a> Engine<'a> {
         let tree = self
             .prepare_hermetic_tree(action, inputs, strategy)
             .map_err(|error| format!("failed to prepare the hermetic tree: {error:#}"))?;
-        let result = self
-            .run_argvs(action, inputs, Some(&tree.root))
-            .and_then(|mut batch| {
-                if let Err(violation) = tree.verify_links() {
-                    match batch.failure {
-                        None => batch.failure = Some((action.argv.clone(), violation)),
-                        Some(_) => {
-                            batch.captured.push_str(&violation);
-                            batch.captured.push('\n');
-                        }
+        let mut tree = tree;
+        let batch = match self.try_javac(action, &tree.root) {
+            Ok(Some(batch)) => Ok(batch),
+            Ok(None) => self.run_argvs(action, inputs, Some(&tree.root)),
+            Err(error) => {
+                if was_cancelled() {
+                    return Err("cancelled during javac request".into());
+                }
+                if self.opts.verbose {
+                    eprintln!("javac worker unavailable ({error:#}), retrying cold");
+                }
+                // A dropped worker may have written a prefix of its class files.
+                tree = self
+                    .prepare_hermetic_tree(action, inputs, strategy)
+                    .map_err(|e| format!("resetting javac request: {e:#}"))?;
+                self.run_argvs(action, inputs, Some(&tree.root))
+            }
+        };
+        let result = batch.and_then(|mut batch| {
+            if let Err(violation) = tree.verify_links() {
+                match batch.failure {
+                    None => batch.failure = Some((action.argv.clone(), violation)),
+                    Some(_) => {
+                        batch.captured.push_str(&violation);
+                        batch.captured.push('\n');
                     }
                 }
-                if batch.failure.is_none() {
-                    self.publish_hermetic_outputs(action, &tree)
-                        .map_err(|error| {
-                            format!("failed to publish outputs from the hermetic tree: {error:#}")
-                        })?;
-                }
-                Ok(batch)
-            });
+            }
+            if batch.failure.is_none() {
+                self.publish_hermetic_outputs(action, &tree)
+                    .map_err(|error| {
+                        format!("failed to publish outputs from the hermetic tree: {error:#}")
+                    })?;
+            }
+            Ok(batch)
+        });
         let _ = std::fs::remove_dir_all(&tree.root);
         result
     }

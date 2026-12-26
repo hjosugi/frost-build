@@ -45,6 +45,7 @@ pub(crate) struct BuildRequest {
     pub(crate) sandbox: bool,
     /// Run each action in a private tree of what it may read (`--hermetic`).
     pub(crate) hermetic: bool,
+    pub(crate) javac_worker: bool,
     /// How that tree is filled.
     pub(crate) materialize: MaterializeArg,
     pub(crate) check_determinism: bool,
@@ -249,6 +250,7 @@ pub(crate) fn run_pick(
             no_cache: false,
             sandbox: false,
             hermetic: false,
+            javac_worker: false,
             materialize: MaterializeArg::Auto,
             check_determinism: false,
             trace: None,
@@ -356,6 +358,9 @@ fn run_build_via_daemon(
     }
     if request.sandbox {
         args.push("--sandbox".into());
+    }
+    if request.javac_worker {
+        args.push("--javac-worker".into());
     }
     if request.hermetic {
         args.push("--hermetic".into());
@@ -824,6 +829,7 @@ pub(crate) fn run_build(root: &std::path::Path, request: BuildRequest) -> Result
         no_cache: request.no_cache,
         sandbox: request.sandbox,
         hermetic: request.hermetic,
+        javac_worker: request.javac_worker,
         materialize: request.materialize.into(),
         check_determinism: request.check_determinism,
         write_fast_noop: enable_fast_noop,

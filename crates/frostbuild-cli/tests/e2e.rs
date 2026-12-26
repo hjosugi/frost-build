@@ -9019,3 +9019,71 @@ outputs = ["result"]
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn isolated_javac_requests_reuse_the_vm_and_match_cold_class_files() {
+    let Some(javac) = frostbuild_core::paths::find_on_path("javac", |p| p.is_file()) else {
+        return;
+    };
+    let javac = javac.canonicalize().unwrap();
+    if !javac.parent().unwrap().join("../lib/modules").exists() {
+        return;
+    }
+    let ws = Workspace::empty("javac-worker");
+    let mut manifest = format!(
+        "[workspace]\ndefault_targets = [\"a\",\"b\"]\n[toolchain.tools]\njavac = {:?}\n",
+        javac
+    );
+    for name in ["a", "b"] {
+        // The class names deliberately clash between the two isolated roots.
+        let dir = ws.dir.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        ws.write(
+            &format!("{name}/Hello.java"),
+            &format!("public class Hello {{ public static final String VALUE = \"{name}\"; }}"),
+        );
+        manifest.push_str(&format!(
+            r#"
+[target.{name}]
+kind = "command"
+tool = "javac"
+inputs = ["{name}/Hello.java"]
+outputs = ["classes/${{config}}/{name}/Hello.class"]
+args = ["-proc:none", "-g", "-d", "classes/${{config}}/{name}", "{name}/Hello.java"]
+"#
+        ));
+    }
+    ws.write("frost.toml", &manifest);
+    let (ok, out) = ws.frost(&[
+        "build",
+        "--hermetic",
+        "--javac-worker",
+        "--verbose",
+        "-j",
+        "1",
+    ]);
+    assert!(ok, "{out}");
+    assert!(!out.contains("retrying cold"), "{out}");
+    let pids = out
+        .lines()
+        .filter_map(|line| {
+            line.split_once("javac worker pid ")
+                .map(|(_, pid)| pid.trim())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(pids.len(), 2, "{out}");
+    assert_eq!(pids[0], pids[1]);
+    let read = || {
+        ["a", "b"].map(|name| {
+            std::fs::read(ws.dir.join(format!("classes/debug/{name}/Hello.class"))).unwrap()
+        })
+    };
+    let warm = read();
+    assert_ne!(warm[0], warm[1]);
+    std::fs::remove_dir_all(ws.dir.join(".frost")).unwrap();
+    std::fs::remove_dir_all(ws.dir.join("classes")).unwrap();
+    let (ok, out) = ws.frost(&["build", "--hermetic", "-j", "1"]);
+    assert!(ok, "{out}");
+    assert_eq!(read(), warm);
+}
