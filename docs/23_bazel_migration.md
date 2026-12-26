@@ -93,3 +93,9 @@ boundaries or receive their own equal-artifact import contract.
 This migration surface complements, rather than replaces, Frost's real Bazel
 performance harness and the capability ledger in
 [14_bazel_gap_analysis.md](14_bazel_gap_analysis.md).
+
+When `rules_cc` appends `@rules_cc//:link_extra_lib` to a binary or test,
+the importer runs one extra `bazel cquery` to check its configured dependencies.
+Only the standard empty selection is omitted. A custom library or a failed
+query stops the import before writing manifests. Use the same configuration
+for the query and the build when comparing results.

@@ -319,8 +319,46 @@ fn render_rule(
     Ok((label.package, name, rendered))
 }
 
-fn generate_plan(xml: &str, bazel_version: &str) -> Result<ImportPlan> {
-    let query: XmlQuery = quick_xml::de::from_str(xml).context("invalid Bazel query XML")?;
+// rules_cc adds this edge to executables even when the user supplied no
+// libraries. Only remove it when Bazel confirms the default empty selection.
+const LINK_EXTRA: &str = "@rules_cc//:link_extra_lib";
+
+fn generate_plan(
+    xml: &str,
+    bazel_version: &str,
+    configured_links: impl FnOnce() -> Result<String>,
+) -> Result<ImportPlan> {
+    let mut query: XmlQuery = quick_xml::de::from_str(xml).context("invalid Bazel query XML")?;
+    let mut injected = false;
+    for rule in &mut query.rules {
+        if !matches!(rule.kind(), "cc_binary" | "cc_test")
+            || rule.scalar("generator_function") != Some(rule.kind())
+        {
+            continue;
+        }
+        for deps in rule.lists.iter_mut().filter(|l| l.name == "deps") {
+            if deps.labels.last().is_some_and(|v| v.value == LINK_EXTRA) {
+                injected = true;
+                deps.labels.pop();
+            }
+        }
+    }
+    if injected {
+        let output = configured_links()?;
+        let labels = output
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+            .collect::<BTreeSet<_>>();
+        anyhow::ensure!(
+            labels
+                == BTreeSet::from([
+                    LINK_EXTRA,
+                    "@rules_cc//:link_extra_libs",
+                    "@rules_cc//:empty_lib"
+                ]),
+            "rules_cc extra link libraries differ from the empty default; import stopped"
+        );
+    }
     let supported = query
         .rules
         .iter()
@@ -639,7 +677,19 @@ pub fn run_import(
             expression,
         ],
     )?;
-    let plan = generate_plan(&xml, &version)?;
+    let plan = generate_plan(&xml, &version, || {
+        command_output(
+            root,
+            &bazel,
+            &[
+                "cquery",
+                "--noshow_progress",
+                "--noimplicit_deps",
+                "--output=label",
+                "deps(@rules_cc//:link_extra_lib)",
+            ],
+        )
+    })?;
     if dry_run {
         for (path, manifest) in &plan.files {
             println!("# === {} ===", path.display());
@@ -697,6 +747,30 @@ mod tests {
   </rule>
 </query>"#;
 
+    fn plan_for(xml: &str, version: &str) -> Result<ImportPlan> {
+        generate_plan(xml, version, || panic!("unexpected configured query"))
+    }
+
+    #[test]
+    fn only_remove_the_default_rules_cc_link_placeholder() {
+        let xml = r#"<query><rule class="cc_binary" name="//:app">
+            <string name="generator_function" value="cc_binary"/>
+            <list name="srcs"><label value="//:main.c"/></list>
+            <list name="deps"><label value="@rules_cc//:link_extra_lib"/></list>
+        </rule></query>"#;
+        let links = "@rules_cc//:link_extra_lib (config)\n@rules_cc//:link_extra_libs (config)\n@rules_cc//:empty_lib (config)";
+        let plan = generate_plan(xml, "test", || Ok(links.into())).unwrap();
+        assert!(!plan.files[Path::new("frost.toml")].contains("link_extra_lib"));
+        for invalid in [
+            String::new(),
+            links.replace("@rules_cc//:empty_lib", "//:custom"),
+            format!("{links}\n//:custom"),
+        ] {
+            assert!(generate_plan(xml, "test", || Ok(invalid)).is_err());
+        }
+        assert!(plan_for(&xml.replace("generator_function", "other"), "test").is_err());
+    }
+
     #[test]
     fn filegroup_sources_expand_once_and_unsupported_edges_stop_import() {
         let xml = r#"<query>
@@ -704,7 +778,7 @@ mod tests {
         <rule class="filegroup rule" name="//:group"><list name="srcs"><label value="//:inner"/><label value="//:two.c"/></list></rule>
         <rule class="filegroup rule" name="//:inner"><list name="srcs"><label value="//:one.c"/></list></rule>
         </query>"#;
-        let plan = generate_plan(xml, "test").unwrap();
+        let plan = plan_for(xml, "test").unwrap();
         let body = &plan.files[Path::new("frost.toml")];
         assert_eq!(body.matches("one.c").count(), 1, "{body}");
         assert!(body.contains("two.c"), "{body}");
@@ -717,13 +791,13 @@ mod tests {
                 r#"name="//:inner"><string name="output_group" value="hidden"/>"#,
             ),
         ] {
-            assert!(generate_plan(&invalid, "test").is_err(), "{invalid}");
+            assert!(plan_for(&invalid, "test").is_err(), "{invalid}");
         }
     }
 
     #[test]
     fn query_xml_becomes_multi_package_frost_manifests() {
-        let plan = generate_plan(XML, "bazel 9.1.0").unwrap();
+        let plan = plan_for(XML, "bazel 9.1.0").unwrap();
         assert_eq!(plan.rule_count, 2);
         assert_eq!(plan.package_count, 3);
         let root = &plan.files[Path::new("frost.toml")];
@@ -739,11 +813,11 @@ mod tests {
     #[test]
     fn unsupported_semantics_fail_the_whole_plan() {
         let external = XML.replace("//lib:math-core", "@outside//lib:math");
-        let error = generate_plan(&external, "bazel").unwrap_err().to_string();
+        let error = plan_for(&external, "bazel").unwrap_err().to_string();
         assert!(error.contains("external repository"), "{error}");
 
         let defines = XML.replace("<list name=\"local_defines\">", "<list name=\"defines\">");
-        let error = generate_plan(&defines, "bazel").unwrap_err().to_string();
+        let error = plan_for(&defines, "bazel").unwrap_err().to_string();
         assert!(error.contains("unsupported attribute"), "{error}");
 
         let error = ensure_configuration_free(
