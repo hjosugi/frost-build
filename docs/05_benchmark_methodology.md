@@ -823,3 +823,25 @@ Docker:
 ```
 
 Then benchmark on a real monorepo.
+
+## Native C comparison with Zstandard
+
+The Native C comparison workflow builds Zstandard 1.5.7 using each tool's
+`cc_binary` rule. It downloads pinned inputs into a temporary directory and
+publishes the raw samples as `native-zstd`. To repeat on Linux, point at a
+local source tree and the Bazel 9.4.0 binary.
+
+```sh
+cargo build --locked --release -p frostbuild-cli
+python3 scripts/bench_zstd.py /path/to/zstd-1.5.7 --frost target/release/frost \
+  --bazel /path/to/bazel --out zstd.json
+```
+
+Four local jobs compile the library with GCC. The first build includes setup,
+repository resolution and server startup, so it is recorded separately.
+The script then alternates the order within each pair. Every sample must
+compress and decompress a known payload and print the expected version.
+The source and shared header edits change that number every time. The
+checks run outside the timer. Each tool supplies its own default toolchain
+flags in addition to the listed options. Compare elapsed time on one runner
+and inspect raw samples before making a claim about developer latency.
