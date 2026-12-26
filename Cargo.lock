@@ -703,7 +703,7 @@ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "frostbuild-bench"
-version = "0.17.3"
+version = "0.18.0-alpha.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -716,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "frostbuild-cli"
-version = "0.17.3"
+version = "0.18.0-alpha.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -736,6 +736,7 @@ dependencies = [
  "notify",
  "quick-xml",
  "self-replace",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
@@ -747,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "frostbuild-core"
-version = "0.17.3"
+version = "0.18.0-alpha.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -770,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "frostbuild-daemon"
-version = "0.17.3"
+version = "0.18.0-alpha.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -784,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "frostbuild-exec"
-version = "0.17.3"
+version = "0.18.0-alpha.1"
 dependencies = [
  "anyhow",
  "blake3",
@@ -800,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "frostbuild-reapi"
-version = "0.17.3"
+version = "0.18.0-alpha.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -818,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "frostbuild-store"
-version = "0.17.3"
+version = "0.18.0-alpha.1"
 dependencies = [
  "frostbuild-core",
 ]

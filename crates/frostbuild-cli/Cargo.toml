@@ -38,6 +38,7 @@ quick-xml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 self-replace.workspace = true
+semver.workspace = true
 sha2.workspace = true
 tar.workspace = true
 # Two readers of TOML that are not the manifest loader: `frost lsp` needs the

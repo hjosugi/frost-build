@@ -37,7 +37,7 @@ import zipfile
 from pathlib import Path
 
 
-TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
 TRIPLE = re.compile(r"^[A-Za-z0-9_.-]+$")
 # ZIP cannot represent a time before 1980.
 ZIP_EPOCH = 315532800
@@ -156,7 +156,7 @@ def package(
     epoch: int,
 ) -> Path:
     if not TAG.fullmatch(tag):
-        raise ValueError(f"{tag!r} is not a vX.Y.Z tag")
+        raise ValueError(f"{tag!r} is not a vX.Y.Z tag (prerelease suffix allowed)")
     if not TRIPLE.fullmatch(triple):
         raise ValueError(f"{triple!r} is not a target triple")
     suffix = ".exe" if archive_format == "zip" else ""

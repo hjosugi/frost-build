@@ -23,7 +23,7 @@ issuer="https://token.actions.githubusercontent.com"
 signer_workflow=".github/workflows/release.yml"
 # A release is signed by release.yml running on main (workflow_dispatch) or
 # on its own tag (tag push). Anything else is not a release.
-source_ref='refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)'
+source_ref='refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)'
 
 usage() {
   cat <<'EOF'
@@ -61,8 +61,8 @@ if [ "$#" -ne 2 ]; then
 fi
 dir="$1"
 version="${2#v}"
-if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-  echo "verify_release.sh: '$version' is not an X.Y.Z version" >&2
+if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+  echo "verify_release.sh: '$version' is not a semver version (X.Y.Z or X.Y.Z-prerelease)" >&2
   exit 2
 fi
 

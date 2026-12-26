@@ -8,7 +8,7 @@ rem
 rem curl.exe, certutil and tar.exe all ship with Windows 10 1803 and later, so
 rem the wrapper needs nothing installed to bootstrap itself.
 
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 
 set "self=frostw"
 set "here=%~dp0"
@@ -31,12 +31,28 @@ if not defined version (
     exit /b 2
 )
 
-echo %version%|findstr /r /c:"^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$" >nul
-if errorlevel 1 (
-    call :say "%versionFile% names '%version%', which is not an X.Y.Z version"
-    exit /b 2
+rem Match the whole pin. A numeric prefix alone would accept 1.2.3.4.
+set "core=[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*"
+set version|findstr /i /r /x /c:"version=%core%" /c:"version=%core%-[0-9A-Za-z-][0-9A-Za-z.-]*" >nul
+if errorlevel 1 goto :invalidVersion
+echo %version%|findstr /r /c:"\.\." /c:"\.$" >nul
+if not errorlevel 1 goto :invalidVersion
+rem Only all-numeric identifiers are forbidden to have leading zeroes.
+for /f "tokens=1 delims=-" %%v in ("%version%") do set "numbers=%%v"
+set "suffix="
+if not "%numbers%"=="%version%" set "suffix=%version:*-=%"
+for %%v in (%numbers:.= % %suffix:.= %) do (
+    echo %%v|findstr /r /x /c:"0[0-9][0-9]*" >nul
+    if not errorlevel 1 goto :invalidVersion
 )
+goto :validVersion
 
+:invalidVersion
+call :say "invalid .frost-version, expected X.Y.Z or X.Y.Z-prerelease"
+exit /b 2
+
+:validVersion
+setlocal EnableDelayedExpansion
 if defined FROST_HOME (set "frostHome=%FROST_HOME%") else (set "frostHome=%USERPROFILE%\.frost")
 set "installDir=%frostHome%\versions\%version%"
 set "binary=%installDir%\frost.exe"

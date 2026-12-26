@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{bail, Context, Result};
+use semver::Version;
 use serde::Deserialize;
 
 use crate::acquire::{download, download_with_bearer_token, extract, sha256_file, Scratch};
@@ -36,32 +37,14 @@ struct ReleaseAsset {
     browser_download_url: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct Version(u64, u64, u64);
-
-impl Version {
-    fn parse(value: &str) -> Result<Self> {
-        let mut parts = value.split('.');
-        let major = parse_component(parts.next(), value)?;
-        let minor = parse_component(parts.next(), value)?;
-        let patch = parse_component(parts.next(), value)?;
-        if parts.next().is_some() {
-            bail!("release version {value:?} is not X.Y.Z");
-        }
-        Ok(Self(major, minor, patch))
+// The running binary can be a preview. A discovery response must always
+// name a stable release, even when a mirror omits GitHub's prerelease flag.
+fn stable_release(value: &str) -> Result<Version> {
+    let version = Version::parse(value)?;
+    if !version.pre.is_empty() || !version.build.is_empty() {
+        bail!("expected a stable X.Y.Z release, got {value:?}");
     }
-}
-
-fn parse_component(component: Option<&str>, whole: &str) -> Result<u64> {
-    let component = component
-        .filter(|part| !part.is_empty())
-        .with_context(|| format!("release version {whole:?} is not X.Y.Z"))?;
-    if !component.bytes().all(|byte| byte.is_ascii_digit()) {
-        bail!("release version {whole:?} is not X.Y.Z");
-    }
-    component
-        .parse()
-        .with_context(|| format!("release version {whole:?} is out of range"))
+    Ok(version)
 }
 
 struct Target {
@@ -136,9 +119,9 @@ pub(crate) fn run_self_update(check: bool) -> Result<i32> {
         .tag_name
         .strip_prefix('v')
         .context("the latest release tag does not start with 'v'")?;
-    let latest = Version::parse(latest_text)?;
+    let latest = stable_release(latest_text)?;
 
-    match latest.cmp(&current) {
+    match latest.cmp_precedence(&current) {
         Ordering::Less => {
             println!(
                 "frost: this is {current_text}; latest stable release is {latest_text} (no downgrade)"
@@ -298,12 +281,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_running_version_may_be_a_prerelease() {
+        let alpha = Version::parse("0.18.0-alpha.1").unwrap();
+        assert!(stable_release("0.18.0-alpha.1").is_err());
+        assert!(stable_release("0.18.0+local").is_err());
+        assert!(stable_release("0.17.4").unwrap() < alpha);
+        assert!(stable_release("0.18.0").unwrap() > alpha);
+    }
+
+    #[test]
     fn release_versions_are_numeric_and_ordered() {
         assert!(Version::parse("1.2").is_err());
         assert!(Version::parse("v1.2.3").is_err());
         assert!(Version::parse("1.2.3.4").is_err());
         assert!(Version::parse("1.2.x").is_err());
         assert!(Version::parse("1.12.0").unwrap() > Version::parse("1.2.99").unwrap());
+    }
+
+    #[test]
+    fn prerelease_versions_parse_and_sort_below_their_release() {
+        assert!(Version::parse("1.2.3-alpha.1").is_ok());
+        assert!(Version::parse("1.2.3-").is_err());
+        assert!(Version::parse("1.2.3-alpha..1").is_err());
+        assert!(Version::parse("1.2.3-alpha.").is_err());
+        assert!(Version::parse("1.2.3.4-alpha").is_err());
+        assert!(Version::parse("1.2.3-alpha.1").unwrap() < Version::parse("1.2.3").unwrap());
+        assert!(
+            Version::parse("1.2.3-alpha.10").unwrap() > Version::parse("1.2.3-alpha.2").unwrap()
+        );
     }
 
     #[test]

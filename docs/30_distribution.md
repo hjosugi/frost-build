@@ -21,8 +21,12 @@ sh install.sh
 ```
 
 The default prefix is `$HOME/.local`. `--prefix DIR` changes it and
-`--version X.Y.Z` pins an exact release. Without `--version`, the script reads
-GitHub's latest stable release endpoint. Supported prebuilt POSIX hosts are
+`--version` pins an exact release. A preview requires an explicit pin such as
+`sh install.sh --version 0.18.0-alpha.1` or a repository wrapper with that
+version in `.frost-version`. Without a pin, the installer accepts only an
+X.Y.Z tag from GitHub's latest stable release endpoint.
+
+Supported prebuilt POSIX hosts are
 x86-64 Linux (static musl) and the macOS architectures actually present in the
 release.
 
@@ -114,8 +118,10 @@ frost self-update
 `--check` fetches only public release metadata and never writes. Updating then
 selects the matching asset and `SHA256SUMS` URLs from that release, verifies the
 archive before safe extraction, and runs the candidate's `--version` before the
-cross-platform atomic replacement. A newer local development binary is never
-downgraded. A binary found under Cargo's install root is refused and names
+cross-platform atomic replacement. Self-update selects only stable releases.
+For example, a binary running `0.18.0-alpha.1` keeps its version while the
+latest stable is `0.17.4` and offers the update when `0.18.0` ships.
+A binary found under Cargo's install root is refused and names
 `cargo install --locked frostbuild-cli`; Cargo remains its owner.
 
 There is no automatic invocation, background task, startup check, rollout

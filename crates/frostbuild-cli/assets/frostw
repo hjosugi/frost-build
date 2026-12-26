@@ -51,8 +51,13 @@ version=$(
 case "$version" in
 '') die "$version_file names no version" ;;
 esac
-printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' ||
-    die "$version_file names '$version', which is not an X.Y.Z version"
+# Numeric identifiers cannot have leading zeroes. An alphanumeric
+# prerelease identifier may start with any number of digits.
+number='(0|[1-9][0-9]*)'
+identifier="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+release_version="^$number[.]$number[.]$number(-$identifier([.]$identifier)*)?$"
+printf '%s' "$version" | LC_ALL=C grep -Eq "$release_version" ||
+    die "$version_file names '$version', expected X.Y.Z or X.Y.Z-prerelease"
 
 frost_home=${FROST_HOME:-$HOME/.frost}
 install_dir="$frost_home/versions/$version"
