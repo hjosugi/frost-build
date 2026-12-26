@@ -25,6 +25,15 @@ jobs:
       - if: github.event_name == 'push'
         run: cargo build --release --locked
       - run: cargo test --locked
+      - name: Upgrade a workspace built with v0.17.3
+        shell: bash
+        run: |
+          archive=frostbuild-v0.17.3-x86_64-unknown-linux-musl.tar.gz
+          curl --retry 3 -fsSL "https://github.com/hjosugi/frost-build/releases/download/v0.17.3/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "4bed097497d4e8ff0ef97a8b983579876dcdf5b2ff7a39830f9d7622fd0c631e  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" "${archive%.tar.gz}/frost"
+          FROST_PREVIOUS="$RUNNER_TEMP/${archive%.tar.gz}/frost" \
+            FROST_CANDIDATE="$PWD/target/debug/frost" python3 tests/test_compatibility.py -v
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo fmt --all -- --check
 
