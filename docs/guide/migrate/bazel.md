@@ -44,6 +44,11 @@ frost -C my-bazel-workspace import-bazel --dry-run \
 `--bazel PATH` (or `BAZEL_BIN`) selects Bazelisk or a specific binary;
 otherwise `bazel`, then `bazelisk`, is looked up on `PATH`.
 
+Include referenced `filegroup` rules in the query. Nested lists of plain
+C/C++ files from the same package expand in order. Review the resulting
+`srcs` in the preview. For `rules_cc` executables, an additional `cquery`
+checks that the automatically added link library selects its empty default.
+
 ### 2. Read the refusal, if there is one
 
 The importer translates only what it can translate exactly, and it checks the

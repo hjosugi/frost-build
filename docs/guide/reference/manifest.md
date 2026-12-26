@@ -239,7 +239,7 @@ See [Per-platform target sections](../../06_manifest_spec.md#per-platform-target
 ## `[fetch.NAME]`
 
 A pinned, resolver-free external archive, declared in the root manifest and
-materialized only by `frost fetch`. Builds never touch the network. See
+materialized only by `frost fetch`. Builds never download missing archives. See
 [Pinned external archives](../../06_manifest_spec.md#pinned-external-archives).
 
 <!-- frost-keys: fetch -->
@@ -248,6 +248,7 @@ materialized only by `frost fetch`. Builds never touch the network. See
 | `url` | string | required | absolute `http://` or `https://` URL of a `.tar.gz`, `.tgz` or ZIP |
 | `sha256` | string | required | the archive's SHA-256, 64 hexadecimal characters |
 | `strip_prefix` | path | none | a directory inside the archive to extract instead of its root |
+| `requires` | array of strings | `[]` | names of other pinned archives to fetch first. Their files also count as action inputs. Cycles and unknown names are rejected |
 | `vendor_dir` | path | required | where the verified tree is materialized; vendor directories may not overlap |
 
 ## `[stamp]`
