@@ -22,8 +22,8 @@ All notable changes follow Keep a Changelog and Semantic Versioning. Before
 - Update the pinned CI actions for Rust caching, dependency checks, tool
   installation, Pages artifacts and release publication.
 - Update dependencies: anyhow 1.0.105, clap 4.6.10, ctrlc 3.5.4, ignore 0.4.35,
-  libc 0.2.192, postcard 1.2.0, rustls 0.23.49, serde 1.0.230, serde_json
-  1.0.157, sha2 0.11.3, tar 0.4.47, thiserror 2.0.23, tokio 1.55.0, tonic
+  libc 0.2.192, notify 9.0.1, postcard 1.2.0, rustls 0.23.49, serde 1.0.230,
+  serde_json 1.0.157, sha2 0.11.3, tar 0.4.47, thiserror 2.0.23, tokio 1.55.0, tonic
   0.14.11, tonic-prost 0.14.11, tonic-prost-build 0.14.11, windows-sys 0.101.0,
   zip 9.10.1, zstd 0.14.6.
 

@@ -150,10 +150,17 @@ Each case drives the real binary into one failure and then requires the same
 thing: the next ordinary build succeeds, its outputs equal a from-scratch build
 of the same sources byte for byte, and the build after it runs nothing.
 
+Frost runs Unix commands in separate process groups for cancellation.
+After SIGKILL a command can outlive the CLI and still write its outputs.
+Wait for surviving commands to stop before rebuilding in that workspace.
+The tests use an inherited socket to observe when those commands exit.
+They check recovery after writers stop. Concurrent writers are outside
+this guarantee.
+
 | Failure | How it is produced | Test |
 |---|---|---|
-| SIGKILL while an action runs | kill the process group once every other action is journalled; exactly the killed action and its dependent rerun | `sigkill_while_an_action_runs_keeps_finished_work_and_converges` |
-| SIGKILL anywhere | twelve kills at 0–450 ms into builds of freshly edited sources, then one ordinary build | `sigkill_at_arbitrary_moments_always_converges` |
+| SIGKILL while an action runs | kill frost when only the held action and its dependent remain. The held shell exits without writing. Exactly those two actions rerun | `sigkill_while_an_action_runs_keeps_finished_work_and_converges` |
+| SIGKILL anywhere | twelve kills at 0–450 ms into builds of freshly edited sources. Wait for surviving actions to exit before each edit, then run one ordinary build | `sigkill_at_arbitrary_moments_always_converges` |
 | Torn journal tail | a frame whose length promises more bytes than follow | `a_torn_journal_tail_after_a_kill_is_ignored` |
 | Disk full (`ENOSPC`) | the workspace on a 16 MiB tmpfs filled to leave 16 KiB – 3 MiB free, cold and warm | `builds_on_a_full_filesystem_converge_once_space_returns` (runs where `FROST_TEST_ENOSPC_DIR` names such a mount; the `recovery` CI job mounts one) |
 | File too large (`EFBIG`) | `RLIMIT_FSIZE` from 2 KiB to 3 MiB, cold and warm, with `SIGXFSZ` ignored | `builds_that_exceed_the_file_size_limit_converge` |
