@@ -18,7 +18,10 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::os::unix::process::CommandExt;
+use std::io::Read;
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -69,9 +72,11 @@ fn manifest() -> String {
     ));
     // Blocks while `hold` exists, so a test can kill the build at a known
     // point: with this action running and every leaf already journalled.
+    // A shell that outlives frost must exit without writing when released.
+    // Only a fresh invocation started without the gate can publish slow.sum.
     text.push_str(
         "[target.slow]\nkind = \"genrule\"\n\
-         cmd = \"touch slow.started; while [ -f hold ]; do sleep 0.02; done; cat ${in} | cksum > ${out}\"\n\
+         cmd = \"if [ -f hold ]; then touch slow.started; while [ -f hold ]; do sleep 0.02; done; exit 1; fi; cat ${in} | cksum > ${out}\"\n\
          inputs = [\"src/slow.txt\"]\noutputs = [\"out/slow.sum\"]\n\n",
     );
     text.push_str(&format!(
@@ -302,22 +307,56 @@ impl Lcg {
     }
 }
 
-fn spawn_build_in_own_group(ws: &Workspace) -> std::process::Child {
-    ws.command(&["build", "--no-tui", "-j", "4"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .expect("spawn frost")
+/// Each action has its own process group. Killing frost alone leaves shells
+/// running, so wait for every inherited descriptor to close before editing
+/// inputs or starting another build in the same workspace.
+struct InterruptedBuild {
+    child: std::process::Child,
+    lifetime: UnixStream,
 }
 
-/// SIGKILL frost and every command it started, as a crash or OOM kill would.
-fn kill_group(child: &mut std::process::Child) {
-    // SAFETY: plain syscall on a process group this test created.
-    unsafe {
-        libc::kill(-(child.id() as i32), libc::SIGKILL);
+impl InterruptedBuild {
+    fn start(ws: &Workspace) -> Self {
+        let (lifetime, writer) = UnixStream::pair().unwrap();
+        lifetime
+            .set_read_timeout(Some(Duration::from_secs(60)))
+            .unwrap();
+        let mut command = ws.command(&["build", "--no-tui", "-j", "4"]);
+        command
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        // SAFETY: fcntl is async-signal-safe. Clear close-on-exec only in
+        // this child, so concurrently running tests never inherit our writer.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::fcntl(writer.as_raw_fd(), libc::F_SETFD, 0) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = command.spawn().expect("spawn frost");
+        Self { child, lifetime }
     }
-    let _ = child.wait();
+
+    fn kill(mut self, release: impl FnOnce()) {
+        // SAFETY: target only the private group created above.
+        unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
+        let status = self.child.wait().expect("reap frost");
+        release();
+        // A short build can finish before an arbitrary kill lands.
+        assert!(
+            status.signal() == Some(libc::SIGKILL) || status.success(),
+            "failed to kill frost: {status}"
+        );
+        assert_eq!(
+            self.lifetime
+                .read_to_end(&mut Vec::new())
+                .expect("wait for orphan actions"),
+            0
+        );
+    }
 }
 
 fn journalled(ws: &Workspace) -> usize {
@@ -330,7 +369,7 @@ fn journalled(ws: &Workspace) -> usize {
 fn sigkill_while_an_action_runs_keeps_finished_work_and_converges() {
     let ws = Workspace::new("kill-held");
     ws.write("hold", "");
-    let mut child = spawn_build_in_own_group(&ws);
+    let build = InterruptedBuild::start(&ws);
     let deadline = Instant::now() + Duration::from_secs(60);
     // Every action except `slow` (held) and `all` (waits on it) can finish.
     while !(ws.dir.join("slow.started").exists() && journalled(&ws) >= ACTIONS - 2) {
@@ -340,8 +379,11 @@ fn sigkill_while_an_action_runs_keeps_finished_work_and_converges() {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
-    kill_group(&mut child);
-    std::fs::remove_file(ws.dir.join("hold")).unwrap();
+    build.kill(|| std::fs::remove_file(ws.dir.join("hold")).unwrap());
+    assert!(
+        !ws.dir.join("out/slow.sum").exists(),
+        "held action published after SIGKILL"
+    );
 
     let executed = ws.assert_converges("sigkill while slow ran");
     assert_eq!(
@@ -371,9 +413,9 @@ fn sigkill_at_arbitrary_moments_always_converges() {
             };
             ws.write(&rel, &format!("round {round} value {}\n", rng.next()));
         }
-        let mut child = spawn_build_in_own_group(&ws);
+        let build = InterruptedBuild::start(&ws);
         std::thread::sleep(Duration::from_millis(delay_ms));
-        kill_group(&mut child);
+        build.kill(|| {});
     }
     ws.assert_converges("sigkill at arbitrary moments");
 }
