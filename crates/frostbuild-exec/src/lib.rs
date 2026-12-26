@@ -31,6 +31,7 @@ mod discovered;
 mod estimates;
 mod fast_noop;
 mod hermetic;
+mod javac;
 mod keys;
 pub mod materialize;
 mod options;
@@ -225,6 +226,7 @@ pub struct Engine<'a> {
     /// in a 10k-action no-op build.
     key_env: BTreeMap<String, String>,
     command_env: Vec<(OsString, OsString)>,
+    javac: Mutex<Option<javac::Worker>>,
     /// How `--hermetic` fills each action's tree, probed once per build where
     /// the trees live. `None` when the mode is off.
     hermetic: Option<materialize::Strategy>,
@@ -292,6 +294,7 @@ impl<'a> Engine<'a> {
             toolchain_hash,
             key_env,
             command_env,
+            javac: Mutex::new(None),
             hermetic: None,
             opts,
             cache,

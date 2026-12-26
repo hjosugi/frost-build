@@ -158,6 +158,7 @@ pub(crate) fn run_ide(
             no_cache: false,
             sandbox: false,
             hermetic: false,
+            javac_worker: false,
             materialize: crate::cli::MaterializeArg::Auto,
             check_determinism: false,
             trace: None,

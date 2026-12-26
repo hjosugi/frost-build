@@ -15,6 +15,7 @@ frostbuild-core.workspace = true
 ctrlc.workspace = true
 libc.workspace = true
 rayon.workspace = true
+tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = ["Win32_System_SystemInformation"] }

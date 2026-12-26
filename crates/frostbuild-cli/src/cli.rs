@@ -196,6 +196,9 @@ pub(crate) enum Cmd {
         /// tool; not a security boundary
         #[arg(long)]
         hermetic: bool,
+        /// Reuse one JDK compiler process for eligible isolated javac commands
+        #[arg(long, requires = "hermetic")]
+        javac_worker: bool,
         /// How --hermetic places inputs in each action's tree: the host's
         /// first working strategy, or one named (`frost doctor` shows which
         /// work here)
@@ -515,6 +518,9 @@ pub(crate) enum Cmd {
         /// tool; not a security boundary
         #[arg(long, conflicts_with = "coverage")]
         hermetic: bool,
+        /// Reuse one JDK compiler process for eligible isolated javac commands
+        #[arg(long, requires = "hermetic")]
+        javac_worker: bool,
         /// How --hermetic places inputs in each action's tree: the host's
         /// first working strategy, or one named (`frost doctor` shows which
         /// work here)
