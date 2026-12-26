@@ -8,6 +8,7 @@
 //! the caller verifies it against the digest it asked for; every failure this
 //! crate reports means "fall back to local", never "fail the build".
 
+pub mod action;
 pub mod client;
 pub mod digest;
 pub mod error;

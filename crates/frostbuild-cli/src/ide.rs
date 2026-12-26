@@ -165,6 +165,7 @@ pub(crate) fn run_ide(
             stats: false,
             remote_cache: None,
             remote_upload: false,
+            remote_execute: false,
             remote_timeout: 10,
             no_tui: false,
             timeout: None,

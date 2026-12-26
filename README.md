@@ -271,10 +271,10 @@ frost -C bazelrepo bazel-dev //apps/server:server -- --port 3000
 - Ninja importer, conservative Bazel-query native C/C++ migration importer,
   and reproducible Ninja/Make/Frost/Bazel benchmark harness
 
-Remote execution remains v2 adapter work; the local model is deliberately
-REAPI-translatable and has passed an external BuildGrid/BuildBox certificate
-covering Merkle inputs, platform properties, missing blobs, output trees and
-Action Cache reuse. See [remote cache](docs/07_remote_cache_study.md) and
+With a trusted REAPI worker, add `--remote-upload --remote-execute` to
+`--remote-cache grpcs://host/instance` to send declared inputs and execute
+eligible Unix command and genrule actions. Native compilation, tests and
+directory outputs stay local. See [remote cache](docs/07_remote_cache_study.md) and
 [remote execution](docs/11_remote_execution_study.md).
 
 ## Repository layout

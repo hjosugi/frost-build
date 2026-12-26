@@ -135,7 +135,11 @@ impl ReapiBackend {
     }
 }
 
+#[cfg(feature = "reapi")]
+pub use frostbuild_reapi::action::Action as ExecutionAction;
+
 pub struct RemoteCache {
+    execute: bool,
     backend: Backend,
     timeout: Duration,
     upload: bool,
@@ -240,10 +244,36 @@ impl RemoteCache {
         };
         Ok(Self {
             backend,
+            execute: false,
             timeout,
             upload,
             counters: RemoteCounters::default(),
         })
+    }
+
+    pub fn with_execution(mut self, enabled: bool) -> Result<Self> {
+        if enabled {
+            #[cfg(feature = "reapi")]
+            if !self.upload || !matches!(self.backend, Backend::Reapi(_)) {
+                bail!("--remote-execute requires --remote-upload and a grpc:// or grpcs:// cache");
+            }
+            #[cfg(not(feature = "reapi"))]
+            bail!("--remote-execute requires the reapi feature");
+        }
+        self.execute = enabled;
+        Ok(self)
+    }
+
+    pub fn execution_enabled(&self) -> bool {
+        self.execute
+    }
+
+    #[cfg(feature = "reapi")]
+    pub fn execution_client(&self) -> Option<std::sync::Arc<ReapiClient>> {
+        match &self.backend {
+            Backend::Reapi(backend) if self.execute => backend.client(),
+            _ => None,
+        }
     }
 
     pub fn uploads(&self) -> bool {

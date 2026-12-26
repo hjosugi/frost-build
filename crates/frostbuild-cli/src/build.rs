@@ -55,6 +55,7 @@ pub(crate) struct BuildRequest {
     pub(crate) stats: bool,
     pub(crate) remote_cache: Option<String>,
     pub(crate) remote_upload: bool,
+    pub(crate) remote_execute: bool,
     pub(crate) remote_timeout: u64,
     pub(crate) no_tui: bool,
     /// Seconds an action may run when its target declares no limit.
@@ -255,6 +256,7 @@ pub(crate) fn run_pick(
             stats: false,
             remote_cache: None,
             remote_upload: false,
+            remote_execute: false,
             remote_timeout: 10,
             no_tui: false,
             timeout: None,
@@ -329,6 +331,9 @@ fn run_build_via_daemon(
     }
     if let Some(endpoint) = &request.remote_cache {
         args.extend(["--remote-cache".into(), endpoint.clone()]);
+        if request.remote_execute {
+            args.push("--remote-execute".into());
+        }
         if request.remote_upload {
             args.push("--remote-upload".into());
         }
@@ -775,7 +780,8 @@ pub(crate) fn run_build(root: &std::path::Path, request: BuildRequest) -> Result
                 spec,
                 std::time::Duration::from_secs(request.remote_timeout),
                 request.remote_upload,
-            )?,
+            )?
+            .with_execution(request.remote_execute)?,
         )),
         None => None,
     };

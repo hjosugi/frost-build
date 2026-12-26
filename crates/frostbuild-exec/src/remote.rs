@@ -248,3 +248,143 @@ impl<'a> Engine<'a> {
         });
     }
 }
+
+#[cfg(unix)]
+impl Engine<'_> {
+    /// Only send file actions without ambient environment, discovery, or
+    /// mutable state. A cache lookup alone never authorizes an input upload.
+    pub(crate) fn execute_remote(
+        &self,
+        remote: &frostbuild_core::remote::RemoteCache,
+        action: &frostbuild_core::graph::ActionNode,
+        inputs: &BTreeMap<String, String>,
+    ) -> anyhow::Result<Option<crate::CommandBatch>> {
+        use crate::materialize::{Strategy, Tree};
+        use anyhow::{ensure, Context};
+        use frostbuild_core::graph::ActionKind;
+        use frostbuild_core::manifest::ResponseFileMode;
+        use frostbuild_core::remote::ExecutionAction;
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        use std::path::Path;
+
+        if !matches!(action.kind, ActionKind::Command | ActionKind::Genrule)
+            || !action.sandbox
+            || self.opts.sandbox
+            || self.opts.hermetic
+            || self.opts.check_determinism
+            || self.opts.no_cache
+            || self.opts.timeout.is_some()
+            || action.preserve_outputs
+            || !action.pass_env.is_empty()
+            || !action.env.is_empty()
+            || !action.followup_argv.is_empty()
+            || !action.clean_dirs.is_empty()
+            || !action.order_only_inputs.is_empty()
+            || !action.output_dirs.is_empty()
+            || action.depfile.is_some()
+            || self.action_reads_a_stamp(action)
+            || action.outputs.is_empty()
+            || self
+                .graph
+                .targets
+                .get(&action.target)
+                .is_some_and(|target| {
+                    target.response_file != ResponseFileMode::Off || target.timeout_secs.is_some()
+                })
+        {
+            return Ok(None);
+        }
+        let mut spec = ExecutionAction {
+            arguments: action.argv.clone(),
+            environment: [
+                ("LANG".into(), "C".into()),
+                ("LC_ALL".into(), "C".into()),
+                ("PATH".into(), "/usr/bin:/bin".into()),
+            ]
+            .into(),
+            outputs: action
+                .outputs
+                .iter()
+                .map(|&id| self.graph.files[id].path.clone())
+                .collect(),
+            ..Default::default()
+        };
+        let mut remaining = 256_u64 * 1024 * 1024;
+        for (name, expected) in inputs {
+            let path = Path::new(name);
+            if path.is_absolute()
+                || !path
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+            {
+                return Ok(None);
+            }
+            let absolute = self.root.join(path);
+            if absolute.canonicalize()? != absolute {
+                return Ok(None);
+            }
+            let info = fs::symlink_metadata(&absolute)?;
+            if !info.is_file() || info.len() > remaining {
+                return Ok(None);
+            }
+            remaining -= info.len();
+            let data = fs::read(absolute)?;
+            let mode = info.permissions().mode() & 0o111 != 0;
+            let hash = blake3::Hasher::new()
+                .update(if mode { b"x" } else { b"-" })
+                .update(&data)
+                .finalize();
+            ensure!(
+                hash.to_hex().as_str() == expected,
+                "input changed before upload"
+            );
+            spec.inputs.insert(name.clone(), (data, mode));
+        }
+        // A relative program must be part of the declared input tree. Bare
+        // drivers and absolute programs are supplied by the worker image.
+        let program = Path::new(&action.argv[0]);
+        if program.is_relative() && action.argv[0].contains('/') {
+            let key = action.argv[0].strip_prefix("./").unwrap_or(&action.argv[0]);
+            if !spec.inputs.get(key).is_some_and(|(_, mode)| *mode) {
+                return Ok(None);
+            }
+        }
+        let client = remote
+            .execution_client()
+            .context("REAPI worker unavailable")?;
+        let result = client.run_action(spec)?;
+        ensure!(!crate::was_cancelled(), "cancelled during remote execution");
+        let id = blake3::hash(journal_id(self.graph, action).as_bytes()).to_hex();
+        let tree = Tree::create(
+            self.root.join(".frost/remote-stage").join(id.as_str()),
+            Strategy::Copy,
+        )?;
+        let staged = (|| -> anyhow::Result<()> {
+            for (name, (data, mode)) in result.files {
+                let path = tree.root.join(name);
+                fs::create_dir_all(path.parent().context("output parent")?)?;
+                fs::write(&path, data)?;
+                if mode {
+                    fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+                }
+            }
+            ensure!(
+                !crate::was_cancelled(),
+                "cancelled before remote publication"
+            );
+            self.publish_hermetic_outputs(action, &tree)
+        })();
+        let _ = fs::remove_dir_all(&tree.root);
+        staged?;
+        let mut captured = String::from_utf8_lossy(&result.stdout).into_owned();
+        captured.push_str(&String::from_utf8_lossy(&result.stderr));
+        if self.opts.verbose {
+            eprintln!("{}: executed via REAPI", action.id);
+        }
+        Ok(Some(crate::CommandBatch {
+            captured,
+            failure: None,
+        }))
+    }
+}
