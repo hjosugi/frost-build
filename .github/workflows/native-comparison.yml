@@ -18,7 +18,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
         with:
           toolchain: 1.95.0
-      - uses: Swatinem/rust-cache@770a4141d216c808f6a0edd5ce7e70f2a7731e2f # v2
+      - uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
       - run: cargo build --release --locked -p frostbuild-cli
       - name: Fetch pinned Bazel and Zstandard
         working-directory: ${{ runner.temp }}
